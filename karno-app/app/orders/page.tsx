@@ -80,7 +80,8 @@ const jalaliToIso = (value: string) => {
   if (check.year !== year || check.month !== month || check.day !== day) return null;
   return result.toISOString().slice(0, 10);
 };
-\nconst money = (value: number) => new Intl.NumberFormat("fa-IR").format(value || 0);
+
+const money = (value: number) => new Intl.NumberFormat("fa-IR").format(value || 0);
 const solarDate = (value: string) => {
   if (!value) return "—";
   const [year, month, day] = value.split("-").map(Number);
