@@ -46,6 +46,12 @@ const solarDate = (value: string) => {
   if (!value) return "—";
   const [year, month, day] = value.split("-").map(Number);
   if (!year || !month || !day) return value;
+  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(year, month - 1, day));
+};
+const solarDate = (value: string) => {
+  if (!value) return "—";
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return value;
   return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" })
     .format(new Date(year, month - 1, day));
 };
@@ -319,11 +325,13 @@ export default function OrdersPage() {
                   تاریخ سفارش
                   <input type="date" required value={orderDate} onChange={(event) => setOrderDate(event.target.value)}
                     className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                  <span className="mt-1 block text-[11px] font-medium text-blue-700">تاریخ خورشیدی: {solarDate(orderDate)}</span>
                 </label>
                 <label className="text-xs font-semibold text-slate-600">
                   تاریخ تحویل (اختیاری)
                   <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)}
                     className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                  <span className="mt-1 block text-[11px] font-medium text-blue-700">تاریخ خورشیدی: {dueDate ? solarDate(dueDate) : "انتخاب نشده"}</span>
                 </label>
               </div>
 
@@ -342,9 +350,11 @@ export default function OrdersPage() {
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <label className="text-xs font-semibold text-slate-600 sm:col-span-2 lg:col-span-1">
                           شرح کالا یا خدمت
-                          <input list="karno-product-options" value={line.description} onChange={(event) => updateLine(line.key, "description", event.target.value)}
-                            placeholder="مثلاً پنجره UPVC" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500" />
-                          <datalist id="karno-product-options">{productOptions.map((option) => <option key={option} value={option} />)}</datalist>
+                          <select value={line.description} onChange={(event) => updateLine(line.key, "description", event.target.value)}
+                            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500">
+                            <option value="">انتخاب کالا یا خدمت</option>
+                            {productOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                          </select>
                         </label>
                         <label className="text-xs font-semibold text-slate-600">
                           تعداد
@@ -459,14 +469,15 @@ export default function OrdersPage() {
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
                     <span>مشتری: {order.customer_name ?? "مشتری حذف‌شده"}</span>
-                    <span>تاریخ: {new Date(order.order_date + "T00:00:00").toLocaleDateString("fa-IR")}</span>
+                    <span>تاریخ سفارش: {solarDate(order.order_date)}</span>
                     <span className="font-bold text-[#2871ca]">{money(order.total)} تومان</span>
                   </div>
                   {order.due_date && <div className="mt-2 text-[11px] text-slate-400">تاریخ تحویل: {solarDate(order.due_date)}</div>}
                   {order.notes && <p className="mt-2 text-xs leading-6 text-slate-400">{order.notes}</p>}
 
                     </div>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <button type="button" onClick={() => viewOrder(order)} className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-700">نمایش</button>
                       <button type="button" onClick={() => editOrder(order)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button>
                       <button type="button" onClick={() => deleteOrder(order.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button>
                     </div>
