@@ -308,7 +308,7 @@ export default function PurchasesPage() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !workspaceId) return;
     setError(""); setMessage("");
-    const { error: updateError } = await supabase.from("purchases").update({ production_stage })
+    const { error: updateError } = await supabase.from("orders").update({ production_stage })
       .eq("id", order.id).eq("workspace_id", workspaceId);
     if (updateError) { setError("تغییر مرحله سفارش خرید انجام نشد: " + updateError.message); return; }
     setPurchases((current) => current.map((item) => item.id === order.id ? { ...item, production_stage } : item));
@@ -319,7 +319,7 @@ export default function PurchasesPage() {
     if (!window.confirm("از حذف این سفارش خرید مطمئنی؟")) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !workspaceId) return;
-    const { error: deleteError } = await supabase.from("purchases").delete().eq("id", id).eq("workspace_id", workspaceId);
+    const { error: deleteError } = await supabase.from("orders").delete().eq("id", id).eq("workspace_id", workspaceId);
     if (deleteError) { setError("حذف سفارش انجام نشد: " + deleteError.message); return; }
     setMessage("سفارش خرید حذف شد."); await loadData();
   }
@@ -377,14 +377,14 @@ export default function PurchasesPage() {
     let purchaseId = editingPurchaseId;
     let purchaseError = null as { message: string } | null;
     if (editingPurchaseId) {
-      const { error } = await supabase.from("purchases").update(purchasePayload).eq("id", editingPurchaseId).eq("workspace_id", workspaceId);
+      const { error } = await supabase.from("orders").update(purchasePayload).eq("id", editingPurchaseId).eq("workspace_id", workspaceId);
       purchaseError = error;
       if (!error) {
         const { error: removeLinesError } = await supabase.from("order_lines").delete().eq("order_id", editingPurchaseId);
         if (removeLinesError) purchaseError = removeLinesError;
       }
     } else {
-      const { data: createdPurchase, error } = await supabase.from("purchases").insert(purchasePayload).select("id").single();
+      const { data: createdPurchase, error } = await supabase.from("orders").insert(purchasePayload).select("id").single();
       purchaseError = error;
       purchaseId = createdPurchase?.id ?? null;
     }
@@ -448,7 +448,7 @@ export default function PurchasesPage() {
                     <option value="">انتخاب فروشنده</option>
                     {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}{supplier.phone ? " - " + supplier.phone : ""}</option>)}
                   </select>
-                  {suppliers.length === 0 && <span className="mt-1 block text-[11px] text-amber-600">هنوز فروشنده ثبت نکرده‌ای؛ ابتدا از بخش فروشندهان یک فروشنده اضافه کن.</span>}
+                  {suppliers.length === 0 && <span className="mt-1 block text-[11px] text-amber-600">هنوز فروشنده ثبت نکرده‌ای؛ ابتدا از بخش فروشندگان یک فروشنده اضافه کن.</span>}
                 </label>
                 <label className="text-xs font-semibold text-slate-600">
                   تاریخ سفارش خرید
