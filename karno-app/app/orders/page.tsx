@@ -147,7 +147,7 @@ export default function OrdersPage() {
       setError("شرح کالا، تعداد معتبر و قیمت واحد را برای همه ردیف‌ها وارد کن.");
       return;
     }
-    if (lines.some((line) => (line.width && !(numberValue(line.width) > 0)) || (line.height && !(numberValue(line.height) > 0))) {
+    if (lines.some((line) => (line.width !== "" && numberValue(line.width) <= 0) || (line.height !== "" && numberValue(line.height) <= 0))) {
       setError("ابعاد واردشده باید عددی بزرگ‌تر از صفر باشند.");
       return;
     }
