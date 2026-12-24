@@ -29,6 +29,7 @@ export default function SuppliersPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [viewingSupplier, setViewingSupplier] = useState<Supplier | null>(null);
 
   const loadSuppliers = useCallback(async () => {
     setError("");
@@ -217,6 +218,28 @@ export default function SuppliersPage() {
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-xs leading-6 text-red-700">{error}</p>}
         {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-700">{message}</p>}
 
+
+        {viewingSupplier && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3" onClick={() => setViewingSupplier(null)}>
+            <section role="dialog" aria-modal="true" aria-labelledby="supplier-details-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="supplier-details-title" className="text-base font-black text-[#173452]">اطلاعات فروشنده</h2>
+                <button type="button" onClick={() => setViewingSupplier(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600">بستن</button>
+              </div>
+              <div className="mt-4 space-y-3 text-sm">
+                <div><span className="text-slate-400">نام فروشنده: </span><span className="font-bold">{viewingSupplier.name}</span></div>
+                <div><span className="text-slate-400">نوع کالای خریداری‌شده: </span>{viewingSupplier.supplier_category || "مشخص نشده"}</div>
+                <div><span className="text-slate-400">شماره تماس: </span>{viewingSupplier.phone || "ثبت نشده"}</div>
+                <div><span className="text-slate-400">نشانی: </span>{viewingSupplier.address || "ثبت نشده"}</div>
+                <div><span className="text-slate-400">توضیحات: </span><span className="whitespace-pre-wrap">{viewingSupplier.notes || "ندارد"}</span></div>
+              </div>
+              <div className="mt-5 flex justify-end">
+                <button type="button" onClick={() => { editSupplier(viewingSupplier); setViewingSupplier(null); }} className="rounded-xl bg-[#2871ca] px-4 py-2.5 text-xs font-bold text-white">ویرایش اطلاعات</button>
+              </div>
+            </section>
+          </div>
+        )}
+
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -247,7 +270,8 @@ export default function SuppliersPage() {
                   </div>
                   {supplier.notes && <p className="mt-2 text-xs leading-6 text-slate-400">{supplier.notes}</p>}
 
-                    </div><div className="flex shrink-0 gap-2">
+                    </div><div className="flex shrink-0 flex-wrap gap-2">
+                      <button type="button" onClick={() => setViewingSupplier(supplier)} className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-700">نمایش</button>
                       <button type="button" onClick={() => editSupplier(supplier)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button>
                       <button type="button" onClick={() => deleteSupplier(supplier.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button>
                     </div>
