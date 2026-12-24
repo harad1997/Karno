@@ -33,7 +33,7 @@ export default function LoginPage() {
         });
         if (authError) throw authError;
         if (data.session) {
-          router.replace("/");
+          router.replace("/setup-workspace");
           router.refresh();
         } else {
           setMessage("حساب ساخته شد. ایمیلت را بررسی کن و پس از تأیید، وارد شو.");
@@ -44,7 +44,7 @@ export default function LoginPage() {
           password,
         });
         if (authError) throw authError;
-        router.replace("/");
+        router.replace("/setup-workspace");
         router.refresh();
       }
     } catch (e) {
