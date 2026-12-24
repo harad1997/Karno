@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 
 const sections = [
   { title: "خانه", href: "/", icon: "⌂" },
@@ -17,6 +18,8 @@ const sections = [
 
 export default function MainNavigation() {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const isActive = (href: string) => href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
 
   return (
     <>
@@ -35,11 +38,11 @@ export default function MainNavigation() {
           <div className="mt-1 text-[11px] text-slate-400">مدیریت بخش‌های کارگاه</div>
         </div>
         <nav className="space-y-1">
-          {sections.map((item, index) => (
+          {sections.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3 rounded-lg px-3 py-3 text-xs font-semibold transition-colors ${index === 0 ? "bg-blue-50 text-[#2469bd]" : "text-slate-600 hover:bg-slate-50 hover:text-[#2469bd]"}`}
+              className={`flex items-center gap-3 rounded-lg px-3 py-3 text-xs font-semibold transition-colors ${isActive(item.href) ? "bg-blue-50 text-[#2469bd]" : "text-slate-600 hover:bg-slate-50 hover:text-[#2469bd]"}`}
             >
               <span className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-100 text-sm">{item.icon}</span>
               {item.title}
@@ -70,7 +73,7 @@ export default function MainNavigation() {
                   key={item.href}
                   href={item.href}
                   onClick={() => setOpen(false)}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-3 text-xs font-semibold ${index === 0 ? "bg-blue-50 text-[#2469bd]" : "text-slate-600 hover:bg-slate-50"}`}
+                  className={`flex items-center gap-3 rounded-lg px-3 py-3 text-xs font-semibold ${isActive(item.href) ? "bg-blue-50 text-[#2469bd]" : "text-slate-600 hover:bg-slate-50"}`}
                 >
                   <span className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-100 text-sm">{item.icon}</span>
                   {item.title}
