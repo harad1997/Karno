@@ -145,3 +145,16 @@ CREATE INDEX IF NOT EXISTS idx_payments_workspace_date ON payments(workspace_id,
 CREATE INDEX IF NOT EXISTS idx_payments_contact ON payments(contact_id);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_item_date ON stock_movements(item_id, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS idx_attachments_workspace ON attachments(workspace_id);
+
+
+-- Keep all business tables private until workspace-scoped Auth/RLS policies are added.
+ALTER TABLE workspaces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE workspace_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE contacts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE item_groups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE order_lines ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE stock_movements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE attachments ENABLE ROW LEVEL SECURITY;
