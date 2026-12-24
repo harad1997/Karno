@@ -244,6 +244,10 @@ export default function OrdersPage() {
     setError("");
     setMessage("");
     if (!customerId) { setError("ابتدا مشتری سفارش را انتخاب کن."); return; }
+    const selectedOrderDate = jalaliToIso(orderDateText);
+    const selectedDueDate = dueDateText.trim() ? jalaliToIso(dueDateText) : null;
+    if (!selectedOrderDate) { setError("تاریخ سفارش را به‌صورت شمسی و با قالب سال/ماه/روز وارد کن."); return; }
+    if (dueDateText.trim() && !selectedDueDate) { setError("تاریخ تحویل معتبر نیست؛ آن را به‌صورت شمسی و با قالب سال/ماه/روز وارد کن."); return; }
     if (!lines.length || lines.some((line) => !line.description.trim() || !(numberValue(line.quantity) > 0) || !(numberValue(line.unitPrice) >= 0))) {
       setError("شرح کالا، تعداد معتبر و قیمت واحد را برای همه ردیف‌ها وارد کن.");
       return;
@@ -277,8 +281,8 @@ export default function OrdersPage() {
       order_number: editingOrderId ? (orders.find((order) => order.id === editingOrderId)?.order_number ?? orderNumber) : orderNumber,
       order_type: "sale",
       status: editingOrderId ? (orders.find((order) => order.id === editingOrderId)?.status ?? "draft") : "draft",
-      order_date: orderDate,
-      due_date: dueDate || null,
+      order_date: selectedOrderDate,
+      due_date: selectedDueDate,
       notes: notes.trim() || null,
       subtotal,
       discount: 0,
