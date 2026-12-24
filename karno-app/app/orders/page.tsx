@@ -208,9 +208,9 @@ export default function OrdersPage() {
     const orderPayload = {
       workspace_id: workspaceId,
       contact_id: customerId,
-      order_number: orderNumber,
+      order_number: editingOrderId ? (orders.find((order) => order.id === editingOrderId)?.order_number ?? orderNumber) : orderNumber,
       order_type: "sale",
-      status: "draft",
+      status: editingOrderId ? (orders.find((order) => order.id === editingOrderId)?.status ?? "draft") : "draft",
       order_date: orderDate,
       due_date: dueDate || null,
       notes: notes.trim() || null,
