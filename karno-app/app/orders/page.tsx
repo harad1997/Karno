@@ -81,6 +81,68 @@ const jalaliToIso = (value: string) => {
   return result.toISOString().slice(0, 10);
 };
 
+
+const jalaliMonths = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
+function JalaliDatePicker({ value, onChange, placeholder = "انتخاب تاریخ" }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
+  const selected = value ? jalaliParts(new Date(value + "T00:00:00Z")) : jalaliParts(new Date());
+  const [open, setOpen] = useState(false);
+  const [shownYear, setShownYear] = useState(selected.year);
+  const [shownMonth, setShownMonth] = useState(selected.month);
+  useEffect(() => {
+    if (!open) {
+      setShownYear(selected.year);
+      setShownMonth(selected.month);
+    }
+  }, [value, open, selected.year, selected.month]);
+  const firstIso = jalaliToIso(`${shownYear}/${shownMonth}/1`);
+  const firstDate = firstIso ? new Date(firstIso + "T00:00:00Z") : new Date();
+  const offset = (firstDate.getUTCDay() + 1) % 7;
+  const nextMonthIso = jalaliToIso(shownMonth === 12 ? `${shownYear + 1}/1/1` : `${shownYear}/${shownMonth + 1}/1`);
+  const daysInMonth = nextMonthIso ? Math.round((new Date(nextMonthIso + "T00:00:00Z").getTime() - firstDate.getTime()) / 86400000) : 30;
+  const cells = Array.from({ length: offset + daysInMonth }, (_, index) => {
+    if (index < offset) return null;
+    const date = new Date(firstDate.getTime() + (index - offset) * 86400000);
+    return { day: jalaliParts(date).day, iso: date.toISOString().slice(0, 10) };
+  });
+  const moveMonth = (step: number) => {
+    const total = shownYear * 12 + shownMonth - 1 + step;
+    setShownYear(Math.floor(total / 12));
+    setShownMonth((total % 12) + 1);
+  };
+  return (
+    <div className="relative mt-2">
+      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-gradient-to-l from-white to-blue-50/70 px-3 py-2 shadow-sm transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-100">
+        <span className="flex-1 text-center text-sm font-bold tracking-wider text-[#173452]" dir="ltr">{value ? jalaliInput(value) : <span className="font-normal text-slate-400">{placeholder}</span>}</span>
+        <button type="button" aria-label="انتخاب تاریخ از تقویم" onClick={() => setOpen((current) => !current)} className="rounded-lg bg-blue-50 p-2 text-lg text-blue-700 transition hover:bg-blue-100">🗓️</button>
+      </div>
+      {open && (
+        <div className="absolute right-0 top-full z-40 mt-2 w-[min(19rem,calc(100vw-2.5rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+          <div className="mb-3 flex items-center justify-between">
+            <button type="button" onClick={() => moveMonth(-1)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">‹</button>
+            <div className="text-sm font-black text-[#173452]">{jalaliMonths[shownMonth - 1]} {shownYear.toLocaleString("fa-IR")}</div>
+            <button type="button" onClick={() => moveMonth(1)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">›</button>
+          </div>
+          <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
+            {["ش", "ی", "د", "س", "چ", "پ", "ج"].map((day) => <span key={day} className="py-2">{day}</span>)}
+          </div>
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {cells.map((cell, index) => cell ? (
+              <button key={cell.iso} type="button" onClick={() => { onChange(cell.iso); setOpen(false); }}
+                className={`rounded-lg py-2 text-xs font-semibold transition hover:bg-blue-100 ${value === cell.iso ? "bg-[#2871ca] text-white hover:bg-[#2871ca]" : "text-slate-700"}`}>
+                {cell.day.toLocaleString("fa-IR")}
+              </button>
+            ) : <span key={`blank-${index}`} />)}
+          </div>
+          <div className="mt-3 flex justify-between border-t border-slate-100 pt-2">
+            <button type="button" onClick={() => { onChange(new Date().toISOString().slice(0, 10)); setOpen(false); }} className="text-xs font-semibold text-blue-700">امروز</button>
+            <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500">بستن</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const money = (value: number) => new Intl.NumberFormat("fa-IR").format(value || 0);
 const solarDate = (value: string) => {
   if (!value) return "—";
@@ -367,24 +429,11 @@ export default function OrdersPage() {
                 </label>
                 <label className="text-xs font-semibold text-slate-600">
                   تاریخ سفارش
-                  <div className="relative mt-2">
-                    <input type="text" required inputMode="numeric" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" value={orderDateText}
-                      onChange={(event) => { const value = event.target.value; setOrderDateText(value); const iso = jalaliToIso(value); if (iso) setOrderDate(iso); }}
-                      onBlur={() => { const iso = jalaliToIso(orderDateText); if (iso) { setOrderDate(iso); setOrderDateText(jalaliInput(iso)); } }}
-                      className="w-full rounded-xl border border-slate-200 bg-gradient-to-l from-white to-blue-50/70 px-4 py-3 text-sm font-bold tracking-wider text-[#173452] outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100" />
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg">🗓️</span>
-                  </div>
+                  <JalaliDatePicker value={orderDate} onChange={(value) => { setOrderDate(value); setOrderDateText(jalaliInput(value)); }} placeholder="انتخاب تاریخ سفارش" />
                 </label>
                 <label className="text-xs font-semibold text-slate-600">
                   تاریخ تحویل (اختیاری)
-                  <div className="relative mt-2">
-                    <input type="text" inputMode="numeric" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" value={dueDateText}
-                      onChange={(event) => { const value = event.target.value; setDueDateText(value); const iso = jalaliToIso(value); if (iso) setDueDate(iso); else if (!value.trim()) setDueDate(""); }}
-                      onBlur={() => { const iso = jalaliToIso(dueDateText); if (iso) { setDueDate(iso); setDueDateText(jalaliInput(iso)); } }}
-                      className="w-full rounded-xl border border-slate-200 bg-gradient-to-l from-white to-blue-50/70 px-4 py-3 text-sm font-bold tracking-wider text-[#173452] outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100" />
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg">🗓️</span>
-                  </div>
-                  <span className="mt-1 block text-[11px] text-slate-400">تاریخ را به شکل سال/ماه/روز وارد کن.</span>
+                  <JalaliDatePicker value={dueDate} onChange={(value) => { setDueDate(value); setDueDateText(jalaliInput(value)); }} placeholder="انتخاب تاریخ تحویل" />
                 </label>
               </div>
 
