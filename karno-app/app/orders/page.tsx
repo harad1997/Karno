@@ -41,7 +41,46 @@ const numberValue = (value: string) => {
   const normalized = value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/,/g, "").replace(/٬/g, "").trim();
   return Number(normalized);
 };
-const money = (value: number) => new Intl.NumberFormat("fa-IR").format(value || 0);
+
+const jalaliParts = (date: Date) => {
+  const parts = new Intl.DateTimeFormat("en-US-u-ca-persian", {
+    year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC",
+  }).formatToParts(date);
+  return {
+    year: Number(parts.find((part) => part.type === "year")?.value),
+    month: Number(parts.find((part) => part.type === "month")?.value),
+    day: Number(parts.find((part) => part.type === "day")?.value),
+  };
+};
+const jalaliInput = (iso: string) => {
+  if (!iso) return "";
+  const [year, month, day] = iso.split("-").map(Number);
+  const parts = jalaliParts(new Date(Date.UTC(year, month - 1, day)));
+  return [parts.year, parts.month, parts.day].map((part) => String(part).padStart(2, "0")).join("/");
+};
+const jalaliToIso = (value: string) => {
+  const normalized = value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).trim();
+  const match = normalized.match(/^(\\d{4})[\\/.-](\\d{1,2})[\\/.-](\\d{1,2})$/);
+  if (!match) return null;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  let start: Date | null = null;
+  for (let offset = 18; offset <= 23; offset++) {
+    const candidate = new Date(Date.UTC(year + 621, 2, offset));
+    const parts = jalaliParts(candidate);
+    if (parts.year === year && parts.month === 1 && parts.day === 1) { start = candidate; break; }
+  }
+  if (!start) return null;
+  const monthDays = month <= 6 ? 31 : month <= 11 ? 30 : (jalaliParts(new Date(Date.UTC(year + 622, 2, 20))).year === year + 1 ? 29 : 30);
+  if (day > monthDays) return null;
+  const dayOffset = (month - 1) * 30 + Math.min(month - 1, 6) + day - 1;
+  const result = new Date(start.getTime() + dayOffset * 86400000);
+  const check = jalaliParts(result);
+  if (check.year !== year || check.month !== month || check.day !== day) return null;
+  return result.toISOString().slice(0, 10);
+};
+\nconst money = (value: number) => new Intl.NumberFormat("fa-IR").format(value || 0);
 const solarDate = (value: string) => {
   if (!value) return "—";
   const [year, month, day] = value.split("-").map(Number);
@@ -59,6 +98,8 @@ export default function OrdersPage() {
   const [customerId, setCustomerId] = useState("");
   const [orderDate, setOrderDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState("");
+  const [orderDateText, setOrderDateText] = useState(jalaliInput(new Date().toISOString().slice(0, 10)));
+  const [dueDateText, setDueDateText] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<OrderLine[]>([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
   const [nextKey, setNextKey] = useState(2);
@@ -174,7 +215,9 @@ export default function OrdersPage() {
     setEditingOrderId(order.id);
     setCustomerId(order.contact_id ?? "");
     setOrderDate(order.order_date);
+    setOrderDateText(jalaliInput(order.order_date));
     setDueDate(order.due_date ?? "");
+    setDueDateText(order.due_date ? jalaliInput(order.due_date) : "");
     setNotes(order.notes ?? "");
     setLines((savedLines ?? []).map((line, index) => ({
       key: index + 1, description: line.description, quantity: String(line.quantity), unit: line.unit,
@@ -274,8 +317,11 @@ export default function OrdersPage() {
 
     setEditingOrderId(null);
     setCustomerId("");
-    setOrderDate(new Date().toISOString().slice(0, 10));
+    const todayIso = new Date().toISOString().slice(0, 10);
+    setOrderDate(todayIso);
+    setOrderDateText(jalaliInput(todayIso));
     setDueDate("");
+    setDueDateText("");
     setNotes("");
     setLines([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
     setNextKey(2);
@@ -316,15 +362,24 @@ export default function OrdersPage() {
                 </label>
                 <label className="text-xs font-semibold text-slate-600">
                   تاریخ سفارش
-                  <input type="date" required value={orderDate} onChange={(event) => setOrderDate(event.target.value)}
-                    className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
-                  <span className="mt-1 block text-[11px] font-medium text-blue-700">تاریخ خورشیدی: {solarDate(orderDate)}</span>
+                  <div className="relative mt-2">
+                    <input type="text" required inputMode="numeric" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" value={orderDateText}
+                      onChange={(event) => { const value = event.target.value; setOrderDateText(value); const iso = jalaliToIso(value); if (iso) setOrderDate(iso); }}
+                      onBlur={() => { const iso = jalaliToIso(orderDateText); if (iso) { setOrderDate(iso); setOrderDateText(jalaliInput(iso)); } }}
+                      className="w-full rounded-xl border border-slate-200 bg-gradient-to-l from-white to-blue-50/70 px-4 py-3 text-sm font-bold tracking-wider text-[#173452] outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100" />
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg">🗓️</span>
+                  </div>
                 </label>
                 <label className="text-xs font-semibold text-slate-600">
                   تاریخ تحویل (اختیاری)
-                  <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)}
-                    className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
-                  <span className="mt-1 block text-[11px] font-medium text-blue-700">تاریخ خورشیدی: {dueDate ? solarDate(dueDate) : "انتخاب نشده"}</span>
+                  <div className="relative mt-2">
+                    <input type="text" inputMode="numeric" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" value={dueDateText}
+                      onChange={(event) => { const value = event.target.value; setDueDateText(value); const iso = jalaliToIso(value); if (iso) setDueDate(iso); else if (!value.trim()) setDueDate(""); }}
+                      onBlur={() => { const iso = jalaliToIso(dueDateText); if (iso) { setDueDate(iso); setDueDateText(jalaliInput(iso)); } }}
+                      className="w-full rounded-xl border border-slate-200 bg-gradient-to-l from-white to-blue-50/70 px-4 py-3 text-sm font-bold tracking-wider text-[#173452] outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100" />
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg">🗓️</span>
+                  </div>
+                  <span className="mt-1 block text-[11px] text-slate-400">تاریخ را به شکل سال/ماه/روز وارد کن.</span>
                 </label>
               </div>
 
@@ -343,11 +398,14 @@ export default function OrdersPage() {
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <label className="text-xs font-semibold text-slate-600 sm:col-span-2 lg:col-span-1">
                           شرح کالا یا خدمت
-                          <select value={line.description} onChange={(event) => updateLine(line.key, "description", event.target.value)}
-                            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500">
-                            <option value="">انتخاب کالا یا خدمت</option>
-                            {productOptions.map((option) => <option key={option} value={option}>{option}</option>)}
-                          </select>
+                          <div className="relative mt-2">
+                            <select value={line.description} onChange={(event) => updateLine(line.key, "description", event.target.value)}
+                              className="w-full appearance-none rounded-xl border border-slate-200 bg-gradient-to-l from-white to-slate-50 px-4 py-3.5 pl-11 text-sm font-bold text-[#173452] shadow-sm outline-none transition hover:border-blue-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100">
+                              <option value="">انتخاب کالا یا خدمت...</option>
+                              {productOptions.map((option, optionIndex) => <option key={option} value={option}>{String(optionIndex + 1).padStart(2, "۰")}  ·  {option}</option>)}
+                            </select>
+                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 rounded-lg bg-blue-50 px-2 py-1 text-sm text-blue-700">⌄</span>
+                          </div>
                         </label>
                         <label className="text-xs font-semibold text-slate-600">
                           تعداد
