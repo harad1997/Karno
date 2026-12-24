@@ -20,6 +20,7 @@ type Order = {
   order_date: string;
   due_date: string | null;
   status: string;
+  production_stage: string;
   total: number;
   notes: string | null;
   contact_id: string | null;
@@ -36,6 +37,16 @@ const statusLabels: Record<string, string> = {
   completed: "تکمیل‌شده",
   cancelled: "لغوشده",
 };
+
+const productionStages = [
+  { value: "registered", label: "ثبت سفارش", color: "bg-slate-100 text-slate-700" },
+  { value: "waiting_production", label: "در انتظار تولید", color: "bg-amber-50 text-amber-700" },
+  { value: "in_production", label: "در حال تولید", color: "bg-blue-50 text-blue-700" },
+  { value: "ready_for_installation", label: "آماده نصب", color: "bg-violet-50 text-violet-700" },
+  { value: "installing", label: "در حال نصب", color: "bg-orange-50 text-orange-700" },
+  { value: "delivered", label: "تحویل‌شده", color: "bg-emerald-50 text-emerald-700" },
+];
+const stageInfo = (value: string) => productionStages.find((stage) => stage.value === value) ?? productionStages[0];
 
 const numberValue = (value: string) => {
   const normalized = value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/,/g, "").replace(/٬/g, "").trim();
@@ -205,7 +216,7 @@ export default function OrdersPage() {
 
     const [customerResult, orderResult] = await Promise.all([
       supabase.from("contacts").select("id, name, phone").eq("workspace_id", currentWorkspaceId).eq("is_customer", true).order("name"),
-      supabase.from("orders").select("id, order_number, order_date, due_date, status, total, notes, contact_id").eq("workspace_id", currentWorkspaceId).eq("order_type", "sale").order("created_at", { ascending: false }),
+      supabase.from("orders").select("id, order_number, order_date, due_date, status, production_stage, total, notes, contact_id").eq("workspace_id", currentWorkspaceId).eq("order_type", "sale").order("created_at", { ascending: false }),
     ]);
     if (customerResult.error) {
       setError("دریافت فهرست مشتریان انجام نشد: " + customerResult.error.message);
@@ -293,6 +304,17 @@ export default function OrdersPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  async function updateProductionStage(order: Order, production_stage: string) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) return;
+    setError(""); setMessage("");
+    const { error: updateError } = await supabase.from("orders").update({ production_stage })
+      .eq("id", order.id).eq("workspace_id", workspaceId);
+    if (updateError) { setError("تغییر مرحله سفارش انجام نشد: " + updateError.message); return; }
+    setOrders((current) => current.map((item) => item.id === order.id ? { ...item, production_stage } : item));
+    setMessage("مرحله سفارش به‌روزرسانی شد.");
+  }
+
   async function deleteOrder(id: string) {
     if (!window.confirm("از حذف این سفارش مطمئنی؟")) return;
     const supabase = getSupabaseBrowserClient();
@@ -344,6 +366,7 @@ export default function OrdersPage() {
       order_number: editingOrderId ? (orders.find((order) => order.id === editingOrderId)?.order_number ?? orderNumber) : orderNumber,
       order_type: "sale",
       status: editingOrderId ? (orders.find((order) => order.id === editingOrderId)?.status ?? "draft") : "draft",
+      production_stage: editingOrderId ? (orders.find((order) => order.id === editingOrderId)?.production_stage ?? "registered") : "registered",
       order_date: selectedOrderDate,
       due_date: selectedDueDate,
       notes: notes.trim() || null,
@@ -523,7 +546,8 @@ export default function OrdersPage() {
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-slate-600">
                 <div>مشتری: {viewingOrder.customer_name ?? "مشتری حذف‌شده"}</div>
-                <div>وضعیت: {statusLabels[viewingOrder.status] ?? viewingOrder.status}</div>
+                <div>وضعیت ثبت: {statusLabels[viewingOrder.status] ?? viewingOrder.status}</div>
+                <div>مرحله انجام: {stageInfo(viewingOrder.production_stage).label}</div>
                 <div>تاریخ سفارش: {solarDate(viewingOrder.order_date)}</div>
                 <div>تاریخ تحویل: {viewingOrder.due_date ? solarDate(viewingOrder.due_date) : "تعیین نشده"}</div>
               </div>
@@ -570,7 +594,14 @@ export default function OrdersPage() {
                     <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-bold text-sm text-[#173452]">{order.order_number}</div>
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-600">{statusLabels[order.status] ?? order.status}</span>
+                    <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${stageInfo(order.production_stage).color}`}>{stageInfo(order.production_stage).label}</span>
+                  </div>
+                  <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
+                    <label className="block text-[11px] font-bold text-slate-600">مرحله انجام سفارش</label>
+                    <select value={order.production_stage ?? "registered"} onChange={(event) => updateProductionStage(order, event.target.value)}
+                      className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-[#173452] outline-none focus:border-blue-500">
+                      {productionStages.map((stage) => <option key={stage.value} value={stage.value}>{stage.label}</option>)}
+                    </select>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
                     <span>مشتری: {order.customer_name ?? "مشتری حذف‌شده"}</span>
