@@ -1,3 +1,5 @@
+import MainNavigation from "./components/main-navigation";
+
 
 const orders = [
   { id: "ORD-1405", customer: "نمونه مشتری الف", product: "پنجره UPVC", date: "۱۴۰۵/۰۹/۲۰", amount: "۳۸,۵۰۰,۰۰۰", status: "در حال تولید", color: "amber" },
@@ -46,7 +48,7 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
           </div>
           <div className="flex items-center gap-2">
             <a href="/account" aria-label="تنظیمات حساب کاربری" title="تنظیمات حساب کاربری" className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2672ce] text-lg">⚙</a>
-            <button className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-lg">☰</button>
+            <MainNavigation />
           </div>
         </div>
       </header>
@@ -71,7 +73,7 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
         </div>
       </div>
 
-      <div className="mx-auto max-w-[1500px] px-3 py-5 sm:px-6 sm:py-7">
+      <div className="mx-auto max-w-[1500px] px-3 py-5 sm:px-6 sm:py-7 lg:mr-64">
         <section className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="mb-2 text-[11px] text-slate-400">داشبورد کارگاه / صفحه اصلی</div>
