@@ -417,6 +417,7 @@ export default function OrdersPage() {
                       <button type="button" onClick={() => editOrder(order)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button>
                       <button type="button" onClick={() => deleteOrder(order.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button>
                     </div>
+                  </div>
                 </article>
               ))}
             </div>
