@@ -131,7 +131,7 @@ export default function CustomersPage() {
     setAddress("");
     setNotes("");
     setShowForm(false);
-    setMessage("مشتری با موفقیت ثبت شد.");
+    setMessage(editingId ? "تغییرات مشتری ذخیره شد." : "مشتری با موفقیت ثبت شد.");
     await loadCustomers();
     setSaving(false);
   }
@@ -233,6 +233,7 @@ export default function CustomersPage() {
                       <button type="button" onClick={() => editCustomer(customer)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button>
                       <button type="button" onClick={() => deleteCustomer(customer.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button>
                     </div>
+                  </div>
                 </article>
               ))}
             </div>
