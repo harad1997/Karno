@@ -38,11 +38,11 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
       <header className="bg-[#142b45] text-white shadow-sm">
         <div className="mx-auto flex max-w-[1500px] items-center justify-between px-4 py-3 sm:px-7">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#3689ed] to-[#1d5eae] shadow-inner shadow-white/15">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[22%] bg-gradient-to-br from-[#3689ed] to-[#1760b8] shadow-sm">
               <svg viewBox="0 0 40 40" className="h-7 w-7" fill="none" aria-hidden="true">
-                <path d="M10 6V34" stroke="white" strokeWidth="4.5" strokeLinecap="round" />
-                <path d="M12 20L29 7" stroke="white" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M12 20L29 33" stroke="#BBD9FF" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M11 7V33" stroke="white" strokeWidth="3.6" strokeLinecap="round" />
+                <path d="M12 20L29 7" stroke="white" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M12 20L29 33" stroke="white" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
             <div>
