@@ -52,5 +52,35 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   if (!configured) {
     return <div dir="rtl" className="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-center text-sm leading-7 text-slate-600">اتصال کارنو به Supabase هنوز تنظیم نشده است. فایل تنظیمات محیطی را طبق راهنمای پروژه بساز و برنامه را دوباره اجرا کن.</div>;
   }
-  return <><MainNavigation /><div className="lg:mr-60">{children}</div></>;
+  const now = new Date();
+  const persianDate = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", year: "numeric" }).format(now);
+  const weekday = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { weekday: "long" }).format(now);
+  const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", { day: "numeric", month: "long", year: "numeric" }).format(now);
+
+  return (
+    <>
+      <header dir="rtl" className="bg-[#142b45] text-white shadow-sm">
+        <div className="mx-auto flex min-h-[76px] max-w-[1500px] items-center justify-between px-4 py-3 sm:px-7">
+          <div className="flex items-center gap-3">
+            <img src="/karno-logo.svg" alt="لوگوی کارنو" className="h-14 w-14 shrink-0 object-contain" />
+            <div><div className="text-xl font-black tracking-tight">کارنو</div><div className="mt-1 text-xs text-slate-300">مدیریت هوشمند کسب‌وکار</div></div>
+          </div>
+          <div className="flex items-center gap-2">
+            <a href="/account" aria-label="تنظیمات حساب کاربری" title="تنظیمات حساب کاربری" className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2672ce] text-lg">⚙</a>
+            <MainNavigation />
+          </div>
+        </div>
+      </header>
+      <div dir="rtl" className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs sm:px-7">
+          <div className="flex items-center gap-3 text-slate-500">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 text-blue-700">م</span><span className="text-slate-300">♧</span>
+            <div className="flex flex-col gap-1"><span className="font-semibold text-slate-600">{weekday}، {persianDate}</span><span className="text-[10px] text-slate-400">{gregorian}</span></div><span className="text-slate-300">▦</span>
+          </div>
+          <div className="flex items-center gap-2 text-slate-500"><span>کارگاه من</span><span className="text-slate-300">|</span><span className="font-semibold text-[#26364b]">کارگاه اطلس</span><span>⌄</span></div>
+        </div>
+      </div>
+      <div className="lg:mr-60">{children}</div>
+    </>
+  );
 }
