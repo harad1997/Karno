@@ -9,9 +9,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [configured, setConfigured] = useState(true);
+  const isPublicPath = pathname === "/login" || pathname === "/forgot-password" || pathname === "/update-password";
 
   useEffect(() => {
-    if (pathname === "/login") {
+    if (isPublicPath) {
       setReady(true);
       return;
     }
@@ -33,7 +34,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!alive) return;
-      if (!session && pathname !== "/login") router.replace("/login");
+      if (!session && !isPublicPath) router.replace("/login");
       else setReady(true);
     });
 
@@ -41,9 +42,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       alive = false;
       listener.subscription.unsubscribe();
     };
-  }, [pathname, router]);
+  }, [isPublicPath, pathname, router]);
 
-  if (pathname === "/login") return <>{children}</>;
+  if (isPublicPath) return <>{children}</>;
   if (!ready) {
     return <div dir="rtl" className="flex min-h-screen items-center justify-center text-sm text-slate-500">در حال بررسی ورود...</div>;
   }
