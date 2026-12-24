@@ -110,6 +110,7 @@ export default function InventoryPage() {
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [viewingReceipt, setViewingReceipt] = useState<Movement | null>(null);
   const [itemId, setItemId] = useState("");
   const [newItemName, setNewItemName] = useState("");
   const [unit, setUnit] = useState("شاخه");
@@ -268,8 +269,27 @@ export default function InventoryPage() {
 
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-black">رسیدهای ورود انبار</h2><p className="mt-1 text-[11px] text-slate-400">{receipts.length.toLocaleString("fa-IR")} رسید ثبت‌شده</p></div><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جست‌وجوی نام کالا یا توضیحات..." className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs outline-none focus:border-blue-500 sm:max-w-xs" /></div>
-          {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت رسیدها...</p> : filteredReceipts.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">رسیدی برای نمایش وجود ندارد.</p> : <div className="mt-3 divide-y divide-slate-100">{filteredReceipts.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><div className="text-sm font-bold">{row.item_name}</div><div className="mt-1 text-xs text-slate-500">{faDate(row.occurred_at.slice(0, 10))} · {faNumber(Number(row.quantity))} {row.unit}</div>{row.notes && <p className="mt-1 text-xs text-slate-400">{row.notes}</p>}</div><div className="flex gap-2"><button type="button" onClick={() => editReceipt(row)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deleteReceipt(row.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button></div></article>)}</div>}
+          {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت رسیدها...</p> : filteredReceipts.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">رسیدی برای نمایش وجود ندارد.</p> : <div className="mt-3 divide-y divide-slate-100">{filteredReceipts.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><div className="text-sm font-bold">{row.item_name}</div><div className="mt-1 text-xs text-slate-500">{faDate(row.occurred_at.slice(0, 10))} · {faNumber(Number(row.quantity))} {row.unit}</div>{row.notes && <p className="mt-1 text-xs text-slate-400">{row.notes}</p>}</div><div className="flex gap-2"><button type="button" onClick={() => setViewingReceipt(row)} className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-700">نمایش</button><button type="button" onClick={() => editReceipt(row)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deleteReceipt(row.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button></div></article>)}</div>}
         </section>
+
+        {viewingReceipt && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-3" onClick={() => setViewingReceipt(null)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="receipt-details-title" onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="receipt-details-title" className="text-base font-black text-[#173452]">جزئیات رسید ورود انبار</h2>
+              <button type="button" onClick={() => setViewingReceipt(null)} className="rounded-lg px-2 py-1 text-slate-500">✕</button>
+            </div>
+            <div className="mt-4 space-y-3 text-sm">
+              <div><span className="text-slate-500">کالا یا مواد اولیه: </span><b>{viewingReceipt.item_name}</b></div>
+              <div><span className="text-slate-500">مقدار ورودی: </span><b>{faNumber(Number(viewingReceipt.quantity))} {viewingReceipt.unit}</b></div>
+              <div><span className="text-slate-500">تاریخ ورود: </span><b>{faDate(viewingReceipt.occurred_at.slice(0, 10))}</b></div>
+              <div><span className="text-slate-500">توضیحات: </span><b>{viewingReceipt.notes || "—"}</b></div>
+            </div>
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={() => { const row = viewingReceipt; setViewingReceipt(null); editReceipt(row); }} className="rounded-xl bg-[#2871ca] px-4 py-2.5 text-xs font-bold text-white">ویرایش رسید</button>
+              <button type="button" onClick={() => setViewingReceipt(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600">بستن</button>
+            </div>
+          </section>
+        </div>}
       </div>
     </main>
   );
