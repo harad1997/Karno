@@ -29,7 +29,7 @@ export default function MainNavigation() {
         ☰
       </button>
 
-      <aside className="fixed bottom-0 right-0 top-0 z-40 hidden w-60 border-l border-slate-200 bg-white px-3 py-5 shadow-sm lg:block">
+      <aside className="fixed bottom-0 right-0 top-[128px] z-40 hidden w-60 border-l border-slate-200 bg-white px-3 py-5 shadow-sm lg:block">
         <div className="mb-6 border-b border-slate-100 px-3 pb-4">
           <div className="text-base font-black text-[#142b45]">منوی کارنو</div>
           <div className="mt-1 text-[11px] text-slate-400">مدیریت بخش‌های کارگاه</div>
@@ -56,7 +56,7 @@ export default function MainNavigation() {
             onClick={() => setOpen(false)}
             className="absolute inset-0 bg-slate-950/40"
           />
-          <aside className="absolute bottom-0 right-0 top-0 w-[ min(82vw, 320px)] overflow-y-auto bg-white px-4 py-5 shadow-xl">
+          <aside className="absolute bottom-0 right-0 top-0 w-[min(82vw,320px)] overflow-y-auto bg-white px-4 py-5 shadow-xl">
             <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <div className="text-base font-black text-[#142b45]">منوی کارنو</div>
