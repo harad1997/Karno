@@ -1,0 +1,223 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type Supplier = {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+export default function SuppliersPage() {
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [search, setSearch] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [notes, setNotes] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const loadSuppliers = useCallback(async () => {
+    setError("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setError("اتصال پایگاه داده تنظیم نشده است.");
+      setLoading(false);
+      return;
+    }
+
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) {
+      setError("برای مشاهده فروشندگان ابتدا وارد حساب کاربری شو.");
+      setLoading(false);
+      return;
+    }
+
+    const { data: memberships, error: membershipError } = await supabase
+      .from("workspace_members")
+      .select("workspace_id")
+      .eq("user_id", userData.user.id)
+      .limit(1);
+
+    if (membershipError) {
+      setError("دریافت اطلاعات کارگاه انجام نشد: " + membershipError.message);
+      setLoading(false);
+      return;
+    }
+    const currentWorkspaceId = memberships?.[0]?.workspace_id;
+    if (!currentWorkspaceId) {
+      setError("برای این حساب هنوز کارگاهی ثبت نشده است.");
+      setLoading(false);
+      return;
+    }
+    setWorkspaceId(currentWorkspaceId);
+
+    const { data, error: suppliersError } = await supabase
+      .from("contacts")
+      .select("id, name, phone, address, notes, created_at")
+      .eq("workspace_id", currentWorkspaceId)
+      .eq("is_supplier", true)
+      .order("created_at", { ascending: false });
+
+    if (suppliersError) {
+      setError("دریافت فهرست فروشندگان انجام نشد: " + suppliersError.message);
+      setLoading(false);
+      return;
+    }
+    setSuppliers((data ?? []) as Supplier[]);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadSuppliers();
+  }, [loadSuppliers]);
+
+  const filteredSuppliers = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    if (!term) return suppliers;
+    return suppliers.filter((supplier) =>
+      [supplier.name, supplier.phone ?? "", supplier.address ?? ""]
+        .some((value) => value.toLocaleLowerCase().includes(term))
+    );
+  }, [suppliers, search]);
+
+  async function addSupplier(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    if (!name.trim()) {
+      setError("نام فروشنده را وارد کن.");
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) {
+      setError("اطلاعات اتصال یا کارگاه در دسترس نیست.");
+      return;
+    }
+
+    setSaving(true);
+    const { error: insertError } = await supabase.from("contacts").insert({
+      workspace_id: workspaceId,
+      name: name.trim(),
+      phone: phone.trim() || null,
+      address: address.trim() || null,
+      notes: notes.trim() || null,
+      is_supplier: true,
+      is_supplier: false,
+    });
+
+    if (insertError) {
+      setError("ثبت فروشنده انجام نشد: " + insertError.message);
+      setSaving(false);
+      return;
+    }
+
+    setName("");
+    setPhone("");
+    setAddress("");
+    setNotes("");
+    setShowForm(false);
+    setMessage("فروشنده با موفقیت ثبت شد.");
+    await loadSuppliers();
+    setSaving(false);
+  }
+
+  return (
+    <main dir="rtl" className="min-h-screen bg-[#f3f5f9] px-3 py-5 text-[#26364b] sm:px-6 sm:py-7">
+      <div className="mx-auto max-w-5xl">
+        <Link href="/" className="text-xs font-semibold text-[#2871ca]">← بازگشت به داشبورد</Link>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-black text-[#173452]">فروشندگان</h1>
+            <p className="mt-2 text-xs text-slate-500">ثبت و نگهداری اطلاعات و راه‌های ارتباط با فروشندگان کارگاه</p>
+          </div>
+          <button type="button" onClick={() => { setShowForm((value) => !value); setError(""); setMessage(""); }}
+            className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white">
+            {showForm ? "بستن فرم" : "+ ثبت فروشنده جدید"}
+          </button>
+        </div>
+
+        {showForm && (
+          <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <h2 className="text-sm font-black">اطلاعات فروشنده جدید</h2>
+            <form onSubmit={addSupplier} className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-600">
+                نام فروشنده <span className="text-red-500">*</span>
+                <input required value={name} onChange={(event) => setName(event.target.value)} placeholder="نام و نام خانوادگی یا نام شرکت"
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                شماره تماس
+                <input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="مثلاً ۰۹۱۷..."
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-left text-sm outline-none focus:border-blue-500" />
+              </label>
+              <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                نشانی
+                <input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="نشانی فروشنده"
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+              </label>
+              <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                توضیحات
+                <textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="توضیحات تکمیلی (اختیاری)"
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+              </label>
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <button type="submit" disabled={saving} className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">
+                  {saving ? "در حال ثبت..." : "ذخیره فروشنده"}
+                </button>
+                <button type="button" onClick={() => setShowForm(false)} className="rounded-xl border border-slate-200 px-5 py-3 text-xs font-semibold text-slate-600">انصراف</button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-xs leading-6 text-red-700">{error}</p>}
+        {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-700">{message}</p>}
+
+        <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-black">فهرست فروشندگان</h2>
+              <p className="mt-1 text-[11px] text-slate-400">{suppliers.length.toLocaleString("fa-IR")} فروشنده ثبت‌شده</p>
+            </div>
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جست‌وجوی نام، شماره یا نشانی..."
+              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs outline-none focus:border-blue-500 sm:max-w-xs" />
+          </div>
+
+          {loading ? (
+            <p className="py-12 text-center text-xs text-slate-400">در حال دریافت فهرست فروشندگان...</p>
+          ) : filteredSuppliers.length === 0 ? (
+            <div className="py-12 text-center">
+              <div className="text-sm font-bold text-slate-600">{search ? "فروشنده‌ای با این مشخصات پیدا نشد." : "هنوز فروشنده‌ای ثبت نشده است."}</div>
+              <p className="mt-2 text-xs text-slate-400">{search ? "عبارت جست‌وجو را تغییر بده." : "برای شروع، روی «ثبت فروشنده جدید» بزن."}</p>
+            </div>
+          ) : (
+            <div className="mt-4 divide-y divide-slate-100">
+              {filteredSuppliers.map((supplier) => (
+                <article key={supplier.id} className="py-4 first:pt-2">
+                  <div className="font-bold text-sm">{supplier.name}</div>
+                  <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
+                    {supplier.phone && <span dir="ltr">{supplier.phone}</span>}
+                    {supplier.address && <span>{supplier.address}</span>}
+                  </div>
+                  {supplier.notes && <p className="mt-2 text-xs leading-6 text-slate-400">{supplier.notes}</p>}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
