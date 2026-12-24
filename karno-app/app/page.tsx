@@ -35,41 +35,6 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
 
   return (
     <main dir="rtl" className="min-h-screen bg-[#f3f5f9] text-[#26364b]">
-      <header className="bg-[#142b45] text-white shadow-sm">
-        <div className="mx-auto flex max-w-[1500px] items-center justify-between px-4 py-3 sm:px-7">
-          <div className="flex items-center gap-3">
-            <img src="/karno-logo.svg" alt="لوگوی کارنو" className="h-14 w-14 shrink-0 object-contain" />
-            <div>
-              <div className="text-xl font-black tracking-tight">کارنو</div>
-              <div className="mt-1 text-xs text-slate-300">مدیریت هوشمند کسب‌وکار</div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <a href="/account" aria-label="تنظیمات حساب کاربری" title="تنظیمات حساب کاربری" className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2672ce] text-lg">⚙</a>
-          </div>
-        </div>
-      </header>
-
-      <div className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs sm:px-7">
-          <div className="flex items-center gap-3 text-slate-500">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 text-blue-700">م</span>
-            <span className="text-slate-300">♧</span>
-            <div className="flex flex-col gap-1">
-  <span className="font-semibold text-slate-600">{today}</span>
-  <span className="text-[10px] text-slate-400">{gregorian}</span>
-</div>
-            <span className="text-slate-300">▦</span>
-          </div>
-          <div className="flex items-center gap-2 text-slate-500">
-            <span>کارگاه من</span>
-            <span className="text-slate-300">|</span>
-            <span className="font-semibold text-[#26364b]">کارگاه اطلس</span>
-            <span>⌄</span>
-          </div>
-        </div>
-      </div>
-
       <div className="mx-auto max-w-[1500px] px-3 py-5 sm:px-6 sm:py-7 ">
         <section className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div>
