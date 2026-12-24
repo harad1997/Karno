@@ -48,13 +48,6 @@ const solarDate = (value: string) => {
   if (!year || !month || !day) return value;
   return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(year, month - 1, day));
 };
-const solarDate = (value: string) => {
-  if (!value) return "—";
-  const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return value;
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" })
-    .format(new Date(year, month - 1, day));
-};
 
 export default function OrdersPage() {
   const [workspaceId, setWorkspaceId] = useState("");
