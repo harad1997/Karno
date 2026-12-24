@@ -16,6 +16,83 @@ type Movement = {
 };
 
 const units = ["شاخه", "عدد", "متر", "متر مربع", "بسته", "کیلوگرم"];
+
+const commonMaterials = [
+  { name: "پروفیل قاب UPVC", unit: "شاخه" }, { name: "پروفیل میانی ثابت", unit: "شاخه" },
+  { name: "پروفیل بازشو پنجره", unit: "شاخه" }, { name: "زهوار", unit: "شاخه" },
+  { name: "شیشه دوجداره", unit: "متر مربع" }, { name: "یراق‌آلات", unit: "عدد" },
+  { name: "گالوانیزه", unit: "شاخه" }, { name: "آهن‌آلات", unit: "شاخه" },
+  { name: "پیچ و اتصالات", unit: "بسته" }, { name: "لاستیک و نوار درزگیر", unit: "متر" },
+  { name: "توری", unit: "متر مربع" },
+];
+const jalaliParts = (date: Date) => {
+  const parts = new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }).formatToParts(date);
+  return { year: Number(parts.find((p) => p.type === "year")?.value), month: Number(parts.find((p) => p.type === "month")?.value), day: Number(parts.find((p) => p.type === "day")?.value) };
+};
+const jalaliInput = (iso: string) => {
+  if (!iso) return "";
+  const parts = iso.split("-").map(Number);
+  const p = jalaliParts(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])));
+  return [p.year, p.month, p.day].map((n) => String(n).padStart(2, "0")).join("/");
+};
+const jalaliToIso = (value: string) => {
+  const normalized = value.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).trim();
+  const match = normalized.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})$/);
+  if (!match) return null;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  let start: Date | null = null;
+  for (let offset = 18; offset <= 23; offset++) {
+    const candidate = new Date(Date.UTC(year + 621, 2, offset));
+    const p = jalaliParts(candidate);
+    if (p.year === year && p.month === 1 && p.day === 1) { start = candidate; break; }
+  }
+  if (!start) return null;
+  const result = new Date(start.getTime() + ((month - 1) * 30 + Math.min(month - 1, 6) + day - 1) * 86400000);
+  const check = jalaliParts(result);
+  return check.year === year && check.month === month && check.day === day ? result.toISOString().slice(0, 10) : null;
+};
+const jalaliMonths = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
+function JalaliDatePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const selected = value ? jalaliParts(new Date(value + "T00:00:00Z")) : jalaliParts(new Date());
+  const [open, setOpen] = useState(false);
+  const [shownYear, setShownYear] = useState(selected.year);
+  const [shownMonth, setShownMonth] = useState(selected.month);
+  useEffect(() => { if (!open) { setShownYear(selected.year); setShownMonth(selected.month); } }, [value, open, selected.year, selected.month]);
+  const firstIso = jalaliToIso(shownYear + "/" + shownMonth + "/1");
+  const firstDate = firstIso ? new Date(firstIso + "T00:00:00Z") : new Date();
+  const offset = (firstDate.getUTCDay() + 1) % 7;
+  const nextIso = jalaliToIso(shownMonth === 12 ? (shownYear + 1) + "/1/1" : shownYear + "/" + (shownMonth + 1) + "/1");
+  const days = nextIso ? Math.round((new Date(nextIso + "T00:00:00Z").getTime() - firstDate.getTime()) / 86400000) : 30;
+  const cells = Array.from({ length: offset + days }, (_, i) => {
+    if (i < offset) return null;
+    const date = new Date(firstDate.getTime() + (i - offset) * 86400000);
+    return { day: jalaliParts(date).day, iso: date.toISOString().slice(0, 10) };
+  });
+  const moveMonth = (step: number) => { const total = shownYear * 12 + shownMonth - 1 + step; setShownYear(Math.floor(total / 12)); setShownMonth(total % 12 + 1); };
+  return <div className="relative mt-2">
+    <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+      <span className="flex-1 text-center text-sm font-bold text-[#173452]" dir="ltr">{value ? jalaliInput(value) : <span className="font-normal text-slate-400">انتخاب تاریخ شمسی</span>}</span>
+      <button type="button" aria-label="انتخاب تاریخ از تقویم" onClick={() => setOpen(v => !v)} className="rounded-lg bg-blue-50 p-1.5 text-blue-700">🗓️</button>
+    </div>
+    {open && <div className="absolute right-0 top-full z-40 mt-2 w-[min(19rem,calc(100vw-2.5rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+      <div className="mb-3 flex items-center justify-between">
+        <button type="button" onClick={() => moveMonth(-1)} className="rounded-lg border px-3 py-1.5">‹</button>
+        <b className="text-sm">{jalaliMonths[shownMonth - 1]} {shownYear.toLocaleString("fa-IR")}</b>
+        <button type="button" onClick={() => moveMonth(1)} className="rounded-lg border px-3 py-1.5">›</button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-slate-400">{["ش","ی","د","س","چ","پ","ج"].map(d => <span key={d} className="py-2">{d}</span>)}</div>
+      <div className="grid grid-cols-7 gap-1 text-center">{cells.map((cell, i) => cell ?
+        <button key={cell.iso} type="button" onClick={() => { onChange(cell.iso); setOpen(false); }} className={"rounded-lg py-2 text-xs " + (value === cell.iso ? "bg-[#2871ca] text-white" : "text-slate-700 hover:bg-blue-100")}>{cell.day.toLocaleString("fa-IR")}</button> :
+        <span key={"blank-" + i} />)}</div>
+      <div className="mt-3 flex justify-between border-t pt-2">
+        <button type="button" onClick={() => { onChange(new Date().toISOString().slice(0, 10)); setOpen(false); }} className="text-xs text-blue-700">امروز</button>
+        <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500">بستن</button>
+      </div>
+    </div>}
+  </div>;
+}
+
 const faNumber = (value: number) => new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 3 }).format(value || 0);
 const faDate = (value: string) => {
   if (!value) return "—";
@@ -143,9 +220,17 @@ export default function InventoryPage() {
           <h2 className="text-sm font-black">{editingId ? "ویرایش رسید ورود کالا" : "ثبت رسید ورود به انبار"}</h2>
           <form onSubmit={saveReceipt} className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold text-slate-600 sm:col-span-2">کالا یا مواد اولیه
-              <select value={itemId} disabled={!!editingId} onChange={(e) => { setItemId(e.target.value); setNewItemName(""); const selected = items.find((item) => item.id === e.target.value); if (selected) setUnit(selected.unit); }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm disabled:bg-slate-100">
-                <option value="">{editingId ? "کالای رسید" : "انتخاب کالای ثبت‌شده یا ثبت کالای جدید در کادر بعدی"}</option>
+              <select value={itemId || (newItemName ? "preset:" + newItemName : "")} disabled={!!editingId} onChange={(e) => {
+                const value = e.target.value;
+                const selected = items.find((item) => item.id === value);
+                const preset = commonMaterials.find((material) => "preset:" + material.name === value);
+                if (selected) { setItemId(selected.id); setNewItemName(""); setUnit(selected.unit); }
+                else if (preset) { setItemId(""); setNewItemName(preset.name); setUnit(preset.unit); }
+                else { setItemId(""); setNewItemName(""); }
+              }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm disabled:bg-slate-100">
+                <option value="">{editingId ? "کالای رسید" : "انتخاب کالا یا مواد اولیه"}</option>
                 {items.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>)}
+                {!editingId && commonMaterials.filter((material) => !items.some((item) => item.name.trim() === material.name)).map((material) => <option key={material.name} value={"preset:" + material.name}>{material.name} (پیشنهادی)</option>)}
               </select>
             </label>
             {!editingId && <label className="text-xs font-semibold text-slate-600 sm:col-span-2">اگر کالا در فهرست نیست، نام کالای جدید را وارد کن
@@ -158,7 +243,7 @@ export default function InventoryPage() {
               <select value={unit} onChange={(e) => setUnit(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">{units.map((value) => <option key={value}>{value}</option>)}</select>
             </label>
             <label className="text-xs font-semibold text-slate-600">تاریخ ورود
-              <input type="date" required value={receiptDate} onChange={(e) => setReceiptDate(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm" />
+              <JalaliDatePicker value={receiptDate} onChange={setReceiptDate} />
             </label>
             <label className="text-xs font-semibold text-slate-600 sm:col-span-2">توضیحات (اختیاری)
               <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="مثلاً شماره فاکتور یا توضیح تحویل" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
