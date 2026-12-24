@@ -26,7 +26,7 @@ type Order = {
   customer_name?: string;
 };
 
-const productOptions = ["پنجره UPVC", "درب UPVC", "شیشه", "درب ضد سرقت", "فریم فلزی", "حفاظ فلزی", "سایر"];
+const productOptions = ["درب UPVC", "پنجره UPVC", "درب ضد سرقت", "شیشه", "گالوانیزه", "یراق آلات", "پنجره سرویس", "فریم فلزی", "حفاظ فلزی"];
 const statusLabels: Record<string, string> = {
   draft: "پیش‌نویس",
   pending: "در انتظار تأیید",
@@ -42,6 +42,13 @@ const numberValue = (value: string) => {
   return Number(normalized);
 };
 const money = (value: number) => new Intl.NumberFormat("fa-IR").format(value || 0);
+const solarDate = (value: string) => {
+  if (!value) return "—";
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return value;
+  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(new Date(year, month - 1, day));
+};
 
 export default function OrdersPage() {
   const [workspaceId, setWorkspaceId] = useState("");
@@ -60,6 +67,9 @@ export default function OrdersPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
+  const [viewingLines, setViewingLines] = useState<Array<{description:string;quantity:number;unit:string;width_mm:number|null;height_mm:number|null;unit_price:number;line_total:number}>>([]);
+  const [viewLoading, setViewLoading] = useState(false);
 
   const loadData = useCallback(async () => {
     setError("");
@@ -139,6 +149,20 @@ export default function OrdersPage() {
     setNextKey((value) => value + 1);
   }
 
+
+  async function viewOrder(order: Order) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setViewingOrder(order);
+    setViewingLines([]);
+    setViewLoading(true);
+    const { data, error: viewError } = await supabase.from("order_lines")
+      .select("description, quantity, unit, width_mm, height_mm, unit_price, line_total")
+      .eq("order_id", order.id).order("created_at", { ascending: true });
+    if (viewError) setError("نمایش جزئیات سفارش انجام نشد: " + viewError.message);
+    else setViewingLines((data ?? []) as typeof viewingLines);
+    setViewLoading(false);
+  }
 
   async function editOrder(order: Order) {
     const supabase = getSupabaseBrowserClient();
@@ -375,7 +399,36 @@ export default function OrdersPage() {
           </section>
         )}
 
-        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-xs leading-6 text-red-700">{error}</p>}
+        {viewingOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3" onClick={() => setViewingOrder(null)}>
+            <section role="dialog" aria-modal="true" className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-base font-black text-[#173452]">جزئیات سفارش {viewingOrder.order_number}</h2>
+                <button type="button" onClick={() => setViewingOrder(null)} className="rounded-lg border px-3 py-2 text-xs">بستن</button>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-slate-600">
+                <div>مشتری: {viewingOrder.customer_name ?? "مشتری حذف‌شده"}</div>
+                <div>وضعیت: {statusLabels[viewingOrder.status] ?? viewingOrder.status}</div>
+                <div>تاریخ سفارش: {solarDate(viewingOrder.order_date)}</div>
+                <div>تاریخ تحویل: {viewingOrder.due_date ? solarDate(viewingOrder.due_date) : "تعیین نشده"}</div>
+              </div>
+              <h3 className="mt-5 text-sm font-bold">اقلام سفارش</h3>
+              {viewLoading ? <p className="py-6 text-center text-xs text-slate-400">در حال دریافت اقلام...</p> : (
+                <div className="mt-2 divide-y divide-slate-100">
+                  {viewingLines.map((line,index) => <div key={index} className="py-3 text-xs">
+                    <div className="font-bold">{line.description}</div>
+                    <div className="mt-1 text-slate-500">تعداد: {money(Number(line.quantity))} {line.unit}{line.width_mm ? " | عرض: "+line.width_mm+" میلی‌متر" : ""}{line.height_mm ? " | ارتفاع: "+line.height_mm+" میلی‌متر" : ""}</div>
+                    <div className="mt-1 text-slate-500">قیمت واحد: {money(Number(line.unit_price))} تومان | جمع: {money(Number(line.line_total ?? Number(line.quantity)*Number(line.unit_price)))} تومان</div>
+                  </div>)}
+                  {viewingLines.length === 0 && <p className="py-5 text-xs text-slate-400">برای این سفارش قلمی ثبت نشده است.</p>}
+                </div>
+              )}
+              {viewingOrder.notes && <p className="mt-3 text-xs leading-6 text-slate-500">توضیحات: {viewingOrder.notes}</p>}
+              <div className="mt-4 border-t pt-3 text-left font-black text-[#173452]">مبلغ کل: {money(viewingOrder.total)} تومان</div>
+            </section>
+          </div>
+        )}
+\n        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-xs leading-6 text-red-700">{error}</p>}
         {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-700">{message}</p>}
 
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -409,7 +462,7 @@ export default function OrdersPage() {
                     <span>تاریخ: {new Date(order.order_date + "T00:00:00").toLocaleDateString("fa-IR")}</span>
                     <span className="font-bold text-[#2871ca]">{money(order.total)} تومان</span>
                   </div>
-                  {order.due_date && <div className="mt-2 text-[11px] text-slate-400">تاریخ تحویل: {new Date(order.due_date + "T00:00:00").toLocaleDateString("fa-IR")}</div>}
+                  {order.due_date && <div className="mt-2 text-[11px] text-slate-400">تاریخ تحویل: {solarDate(order.due_date)}</div>}
                   {order.notes && <p className="mt-2 text-xs leading-6 text-slate-400">{order.notes}</p>}
 
                     </div>
