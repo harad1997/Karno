@@ -16,6 +16,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       return;
     }
 
+    setReady(false);
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       setConfigured(false);
