@@ -10,6 +10,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -85,9 +86,28 @@ export default function LoginPage() {
           </label>
           <label className="block text-xs font-semibold text-slate-600">
             رمز عبور
-            <input type="password" required minLength={6} autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              value={password} onChange={(e) => setPassword(e.target.value)}
-              className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-left text-sm outline-none focus:border-blue-500" />
+            <span className="relative mt-2 block">
+              <input type={showPassword ? "text" : "password"} required minLength={6} autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                value={password} onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 pl-12 text-left text-sm outline-none focus:border-blue-500" />
+              <button type="button" onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? "مخفی کردن رمز عبور" : "نمایش رمز عبور"}
+                title={showPassword ? "مخفی کردن رمز عبور" : "نمایش رمز عبور"}
+                className="absolute left-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-[#173452]">
+                {showPassword ? (
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 3l18 18" />
+                    <path d="M10.6 10.6a2 2 0 002.8 2.8" />
+                    <path d="M9.9 5.2A10.8 10.8 0 0112 5c5.2 0 9 5.2 9 7a9.8 9.8 0 01-2.1 3.2M6.2 6.2C3.9 7.7 3 10.1 3 12c0 1.8 3.8 7 9 7 1.2 0 2.3-.3 3.3-.8" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 12s3.2-7 9-7 9 7 9 7-3.2 7-9 7-9-7-9-7z" />
+                    <circle cx="12" cy="12" r="2.5" />
+                  </svg>
+                )}
+              </button>
+            </span>
           </label>
 
           {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-xs leading-6 text-red-700">{error}</p>}
