@@ -45,7 +45,7 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2672ce] text-lg">⚙</button>
+            <a href="/account" aria-label="تنظیمات حساب کاربری" title="تنظیمات حساب کاربری" className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2672ce] text-lg">⚙</a>
             <button className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-lg">☰</button>
           </div>
         </div>
