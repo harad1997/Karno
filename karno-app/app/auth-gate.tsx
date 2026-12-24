@@ -58,7 +58,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", { day: "numeric", month: "long", year: "numeric" }).format(now);
 
   return (
-    <>
+    <div className="flex h-dvh flex-col overflow-hidden">
       <header dir="rtl" className="bg-[#142b45] text-white shadow-sm">
         <div className="mx-auto flex min-h-[76px] max-w-[1500px] items-center justify-between px-4 py-3 sm:px-7">
           <div className="flex items-center gap-3">
@@ -80,7 +80,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2 text-slate-500"><span>کارگاه من</span><span className="text-slate-300">|</span><span className="font-semibold text-[#26364b]">کارگاه اطلس</span><span>⌄</span></div>
         </div>
       </div>
-      <div className="lg:mr-60">{children}</div>
-    </>
+      <main dir="rtl" className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:mr-60">{children}</main>
+    </div>
   );
 }
