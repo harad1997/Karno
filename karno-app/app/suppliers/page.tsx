@@ -10,6 +10,7 @@ type Supplier = {
   phone: string | null;
   address: string | null;
   notes: string | null;
+  supplier_category: string | null;
   created_at: string;
 };
 
@@ -23,6 +24,7 @@ export default function SuppliersPage() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
+  const [supplierCategory, setSupplierCategory] = useState("پروفیل UPVC");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +67,7 @@ export default function SuppliersPage() {
 
     const { data, error: suppliersError } = await supabase
       .from("contacts")
-      .select("id, name, phone, address, notes, created_at")
+      .select("id, name, phone, address, notes, supplier_category, created_at")
       .eq("workspace_id", currentWorkspaceId)
       .eq("is_supplier", true)
       .order("created_at", { ascending: false });
@@ -87,7 +89,7 @@ export default function SuppliersPage() {
     const term = search.trim().toLocaleLowerCase();
     if (!term) return suppliers;
     return suppliers.filter((supplier) =>
-      [supplier.name, supplier.phone ?? "", supplier.address ?? ""]
+      [supplier.name, supplier.phone ?? "", supplier.address ?? "", supplier.supplier_category ?? ""]
         .some((value) => value.toLocaleLowerCase().includes(term))
     );
   }, [suppliers, search]);
@@ -113,6 +115,7 @@ export default function SuppliersPage() {
       phone: phone.trim() || null,
       address: address.trim() || null,
       notes: notes.trim() || null,
+      supplier_category: supplierCategory,
       is_customer: false,
       is_supplier: true,
     };
@@ -130,6 +133,7 @@ export default function SuppliersPage() {
     setPhone("");
     setAddress("");
     setNotes("");
+    setSupplierCategory("پروفیل UPVC");
     setShowForm(false);
     setMessage(editingId ? "تغییرات فروشنده ذخیره شد." : "فروشنده با موفقیت ثبت شد.");
     await loadSuppliers();
@@ -137,7 +141,7 @@ export default function SuppliersPage() {
   }
 
   function editSupplier(entry: Supplier) {
-    setEditingId(entry.id); setName(entry.name); setPhone(entry.phone ?? ""); setAddress(entry.address ?? ""); setNotes(entry.notes ?? ""); setShowForm(true); setError(""); setMessage("");
+    setEditingId(entry.id); setName(entry.name); setPhone(entry.phone ?? ""); setAddress(entry.address ?? ""); setNotes(entry.notes ?? ""); setSupplierCategory(entry.supplier_category ?? "سایر"); setShowForm(true); setError(""); setMessage("");
   }
   async function deleteSupplier(id: string) {
     if (!window.confirm("از حذف این فروشنده مطمئنی؟")) return;
@@ -157,7 +161,7 @@ export default function SuppliersPage() {
             <h1 className="text-2xl font-black text-[#173452]">فروشندگان</h1>
             <p className="mt-2 text-xs text-slate-500">ثبت و نگهداری اطلاعات و راه‌های ارتباط با فروشندگان کارگاه</p>
           </div>
-          <button type="button" onClick={() => { setShowForm((value) => !value); setEditingId(null); setName(""); setPhone(""); setAddress(""); setNotes(""); setError(""); setMessage(""); }}
+          <button type="button" onClick={() => { setShowForm((value) => !value); setEditingId(null); setName(""); setPhone(""); setAddress(""); setNotes(""); setSupplierCategory("پروفیل UPVC"); setError(""); setMessage(""); }}
             className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white">
             {showForm ? "بستن فرم" : "+ ثبت فروشنده جدید"}
           </button>
@@ -171,6 +175,19 @@ export default function SuppliersPage() {
                 نام فروشنده <span className="text-red-500">*</span>
                 <input required value={name} onChange={(event) => setName(event.target.value)} placeholder="نام و نام خانوادگی یا نام شرکت"
                   className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                نوع کالای خریداری‌شده
+                <select value={supplierCategory} onChange={(event) => setSupplierCategory(event.target.value)}
+                  className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500">
+                  <option value="پروفیل UPVC">پروفیل UPVC</option>
+                  <option value="یراق‌آلات">یراق‌آلات</option>
+                  <option value="شیشه">شیشه</option>
+                  <option value="درب ضد سرقت">درب ضد سرقت</option>
+                  <option value="آهن‌آلات">آهن‌آلات</option>
+                  <option value="مصرفی">لوازم و مواد مصرفی</option>
+                  <option value="سایر">سایر</option>
+                </select>
               </label>
               <label className="text-xs font-semibold text-slate-600">
                 شماره تماس
@@ -223,6 +240,7 @@ export default function SuppliersPage() {
                 <article key={supplier.id} className="py-4 first:pt-2">
                   <div className="flex items-start justify-between gap-3"><div className="min-w-0 flex-1">
                   <div className="font-bold text-sm">{supplier.name}</div>
+                  <div className="mt-1 inline-flex rounded-lg bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700">کالای خریداری‌شده: {supplier.supplier_category || "مشخص نشده"}</div>
                   <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
                     {supplier.phone && <span dir="ltr">{supplier.phone}</span>}
                     {supplier.address && <span>{supplier.address}</span>}
