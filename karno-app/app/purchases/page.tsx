@@ -40,11 +40,8 @@ const statusLabels: Record<string, string> = {
 
 const productionStages = [
   { value: "registered", label: "ثبت سفارش خرید", color: "bg-slate-100 text-slate-700" },
-  { value: "waiting_production", label: "در انتظار تولید", color: "bg-amber-50 text-amber-700" },
-  { value: "in_production", label: "در حال تولید", color: "bg-blue-50 text-blue-700" },
-  { value: "ready_for_installation", label: "آماده نصب", color: "bg-violet-50 text-violet-700" },
-  { value: "installing", label: "در حال نصب", color: "bg-orange-50 text-orange-700" },
-  { value: "delivered", label: "تحویل‌شده", color: "bg-emerald-50 text-emerald-700" },
+  { value: "in_transit", label: "در حال ارسال", color: "bg-blue-50 text-blue-700" },
+  { value: "received", label: "تحویل گرفته شده", color: "bg-emerald-50 text-emerald-700" },
 ];
 const stageInfo = (value: string) => productionStages.find((stage) => stage.value === value) ?? productionStages[0];
 
@@ -259,7 +256,7 @@ export default function PurchasesPage() {
   }
 
   function addLine() {
-    setLines((current) => [...current, { key: nextKey, description: "", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
+    setLines((current) => [{ key: nextKey, description: "", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }, ...current]);
     setNextKey((value) => value + 1);
   }
 
@@ -413,7 +410,7 @@ export default function PurchasesPage() {
     setDueDate("");
     setDueDateText("");
     setNotes("");
-    setLines([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
+    setLines([{ key: 1, description: "پروفیل UPVC", quantity: "1", unit: "شاخه", width: "", height: "", unitPrice: "" }]);
     setNextKey(2);
     setShowForm(false);
     setMessage(editingPurchaseId ? "تغییرات سفارش خرید ذخیره شد." : "سفارش " + purchaseNumber + " با موفقیت ثبت شد.");
@@ -428,7 +425,7 @@ export default function PurchasesPage() {
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-black text-[#173452]">خرید</h1>
-            <p className="mt-2 text-xs text-slate-500">ثبت سفارش فروشنده و پیگیری وضعیت تولید و تحویل</p>
+            <p className="mt-2 text-xs text-slate-500">ثبت سفارش کالا و مواد اولیه از فروشندگان و پیگیری ارسال و دریافت</p>
           </div>
           <button type="button" onClick={() => { setShowForm((value) => !value); setError(""); setMessage(""); }}
             className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white">
@@ -547,7 +544,7 @@ export default function PurchasesPage() {
               <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-slate-600">
                 <div>فروشنده: {viewingPurchase.supplier_name ?? "فروشنده حذف‌شده"}</div>
                 <div>وضعیت ثبت: {statusLabels[viewingPurchase.status] ?? viewingPurchase.status}</div>
-                <div>مرحله انجام: {stageInfo(viewingPurchase.production_stage).label}</div>
+                <div>وضعیت خرید: {stageInfo(viewingPurchase.production_stage).label}</div>
                 <div>تاریخ سفارش خرید: {solarDate(viewingPurchase.order_date)}</div>
                 <div>تاریخ تحویل از فروشنده: {viewingPurchase.due_date ? solarDate(viewingPurchase.due_date) : "تعیین نشده"}</div>
               </div>
@@ -607,7 +604,7 @@ export default function PurchasesPage() {
 
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                      <select aria-label="مرحله انجام سفارش خرید" title="مرحله انجام سفارش" value={order.production_stage ?? "registered"} onChange={(event) => updatePurchaseStage(order, event.target.value)}
+                      <select aria-label="وضعیت سفارش خرید" title="وضعیت سفارش خرید" value={order.production_stage ?? "registered"} onChange={(event) => updatePurchaseStage(order, event.target.value)}
                         className="max-w-[112px] rounded-lg border border-slate-200 bg-white px-2 py-2 text-[10px] font-semibold text-[#173452] outline-none focus:border-blue-500">
                         {productionStages.map((stage) => <option key={stage.value} value={stage.value}>{stage.label}</option>)}
                       </select>
