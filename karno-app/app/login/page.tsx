@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -97,6 +98,7 @@ export default function LoginPage() {
             {busy ? "لطفاً صبر کن..." : mode === "signin" ? "ورود به حساب" : "ایجاد حساب"}
           </button>
         </form>
+        {mode === "signin" && <Link href="/forgot-password" className="mt-4 block text-center text-xs font-semibold text-[#2871ca]">رمز عبورم را فراموش کرده‌ام</Link>}
       </section>
     </main>
   );
