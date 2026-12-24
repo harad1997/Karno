@@ -12,6 +12,7 @@ type Movement = {
   unit: string;
   occurred_at: string;
   notes: string | null;
+  movement_type: "receipt" | "consumption" | "adjustment" | "return" | "waste";
   item_name?: string;
 };
 
@@ -109,6 +110,11 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [showIssueForm, setShowIssueForm] = useState(false);
+  const [issueItemId, setIssueItemId] = useState("");
+  const [issueQuantity, setIssueQuantity] = useState("");
+  const [issueDate, setIssueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [issueNotes, setIssueNotes] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingReceipt, setViewingReceipt] = useState<Movement | null>(null);
   const [itemId, setItemId] = useState("");
@@ -134,7 +140,7 @@ export default function InventoryPage() {
     setWorkspaceId(currentWorkspaceId);
     const [itemResult, movementResult] = await Promise.all([
       supabase.from("items").select("id, name, unit").eq("workspace_id", currentWorkspaceId).eq("is_active", true).order("name"),
-      supabase.from("stock_movements").select("id, item_id, quantity, unit, occurred_at, notes").eq("workspace_id", currentWorkspaceId).eq("movement_type", "receipt").order("occurred_at", { ascending: false }),
+      supabase.from("stock_movements").select("id, item_id, quantity, unit, occurred_at, notes, movement_type").eq("workspace_id", currentWorkspaceId).order("occurred_at", { ascending: false }),
     ]);
     if (itemResult.error) { setError("دریافت کالاها انجام نشد: " + itemResult.error.message); setLoading(false); return; }
     if (movementResult.error) { setError("دریافت رسیدهای انبار انجام نشد: " + movementResult.error.message); setLoading(false); return; }
@@ -149,14 +155,20 @@ export default function InventoryPage() {
 
   const balances = useMemo(() => {
     const totals = new Map<string, number>();
-    receipts.forEach((row) => totals.set(row.item_id, (totals.get(row.item_id) ?? 0) + Number(row.quantity)));
+    receipts.forEach((row) => {
+      const sign = row.movement_type === "receipt" || row.movement_type === "return" ? 1 : row.movement_type === "consumption" || row.movement_type === "waste" ? -1 : 0;
+      totals.set(row.item_id, (totals.get(row.item_id) ?? 0) + sign * Number(row.quantity));
+    });
     return items.map((item) => ({ ...item, balance: totals.get(item.id) ?? 0 })).filter((item) => item.balance > 0);
   }, [items, receipts]);
 
   const filteredReceipts = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
-    return receipts.filter((row) => !term || [row.item_name ?? "", row.notes ?? ""].some((value) => value.toLocaleLowerCase().includes(term)));
+    return receipts.filter((row) => row.movement_type === "receipt" && (!term || [row.item_name ?? "", row.notes ?? ""].some((value) => value.toLocaleLowerCase().includes(term))));
   }, [receipts, search]);
+
+  const issues = useMemo(() => receipts.filter((row) => row.movement_type === "consumption"), [receipts]);
+  const issueBalances = useMemo(() => new Map(balances.map((item) => [item.id, item.balance])), [balances]);
 
   function resetForm() {
     setEditingId(null); setItemId(""); setNewItemName(""); setUnit("شاخه"); setQuantity(""); setReceiptDate(new Date().toISOString().slice(0, 10)); setNotes("");
@@ -203,6 +215,30 @@ export default function InventoryPage() {
     resetForm(); setShowForm(false); await loadData(); setSaving(false);
   }
 
+  async function saveIssue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(""); setMessage("");
+    const amount = Number(issueQuantity.replace(/,/g, "").replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+    if (!issueItemId) { setError("کالای موردنظر را انتخاب کن."); return; }
+    if (!amount || amount <= 0) { setError("مقدار خروج باید بیشتر از صفر باشد."); return; }
+    const available = issueBalances.get(issueItemId) ?? 0;
+    if (amount > available) { setError("موجودی کافی نیست. موجودی فعلی: " + faNumber(available)); return; }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
+    const selected = items.find((item) => item.id === issueItemId);
+    if (!selected) { setError("کالای انتخاب‌شده پیدا نشد."); return; }
+    setSaving(true);
+    const { error: issueError } = await supabase.from("stock_movements").insert({
+      workspace_id: workspaceId, item_id: issueItemId, movement_type: "consumption",
+      quantity: amount, unit: selected.unit,
+      occurred_at: new Date(issueDate + "T12:00:00").toISOString(),
+      notes: issueNotes.trim() || null,
+    });
+    if (issueError) { setError("ثبت حواله خروج انجام نشد: " + issueError.message); setSaving(false); return; }
+    setMessage("حواله خروج ثبت شد و از موجودی کالا کسر شد.");
+    setIssueItemId(""); setIssueQuantity(""); setIssueDate(new Date().toISOString().slice(0, 10)); setIssueNotes("");
+    setShowIssueForm(false); await loadData(); setSaving(false);
+  }
+
   async function deleteReceipt(id: string) {
     if (!window.confirm("این رسید ورود از انبار حذف شود؟")) return;
     const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) return;
@@ -216,11 +252,38 @@ export default function InventoryPage() {
       <div className="mx-auto max-w-5xl">
         <Link href="/" className="text-xs font-semibold text-[#2871ca]">← بازگشت به داشبورد</Link>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <div><h1 className="text-2xl font-black text-[#173452]">انبار</h1><p className="mt-2 text-xs text-slate-500">ثبت ورود کالا و مشاهده موجودی مواد اولیه</p></div>
-          <button type="button" onClick={() => { if (showForm) { resetForm(); setShowForm(false); } else { resetForm(); setShowForm(true); } setError(""); setMessage(""); }} className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white">{showForm ? "بستن فرم" : "+ ثبت ورود کالا"}</button>
+          <div><h1 className="text-2xl font-black text-[#173452]">انبار</h1><p className="mt-2 text-xs text-slate-500">ثبت ورود و خروج کالا و مشاهده موجودی مواد اولیه</p></div>
+          <button type="button" onClick={() => { setShowIssueForm((v) => !v); setShowForm(false); resetForm(); setError(""); setMessage(""); }} className="rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs font-bold text-blue-700">{showIssueForm ? "بستن حواله" : "+ ثبت حواله خروج"}</button>
+          <button type="button" onClick={() => { if (showForm) { resetForm(); setShowForm(false); } else { resetForm(); setShowForm(true); setShowIssueForm(false); } setError(""); setMessage(""); }} className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white">{showForm ? "بستن فرم" : "+ ثبت ورود کالا"}</button>
         </div>
 
-        {showForm && <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        {showIssueForm && <section className="mt-5 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm sm:p-6">
+          <h2 className="text-sm font-black">ثبت حواله خروج کالا</h2>
+          <p className="mt-1 text-xs text-slate-500">مقدار ثبت‌شده از موجودی فعلی کسر می‌شود.</p>
+          <form onSubmit={saveIssue} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-slate-600 sm:col-span-2">کالا یا مواد اولیه
+              <select required value={issueItemId} onChange={(e) => setIssueItemId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                <option value="">انتخاب کالا</option>
+                {items.map((item) => <option key={item.id} value={item.id}>{item.name} — موجودی: {faNumber(issueBalances.get(item.id) ?? 0)} {item.unit}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">مقدار خروج
+              <input required inputMode="decimal" value={issueQuantity} onChange={(e) => setIssueQuantity(e.target.value)} placeholder="مثلاً ۲" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">تاریخ خروج
+              <JalaliDatePicker value={issueDate} onChange={setIssueDate} />
+            </label>
+            <label className="text-xs font-semibold text-slate-600 sm:col-span-2">علت یا توضیحات خروج (اختیاری)
+              <textarea rows={2} value={issueNotes} onChange={(e) => setIssueNotes(e.target.value)} placeholder="مثلاً مصرف برای سفارش مشتری" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+            </label>
+            <div className="flex gap-2 sm:col-span-2">
+              <button type="submit" disabled={saving} className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving ? "در حال ثبت..." : "ثبت حواله خروج"}</button>
+              <button type="button" onClick={() => setShowIssueForm(false)} className="rounded-xl border border-slate-200 px-5 py-3 text-xs font-semibold text-slate-600">انصراف</button>
+            </div>
+          </form>
+        </section>}
+
+        {showForm && <section> className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-sm font-black">{editingId ? "ویرایش رسید ورود کالا" : "ثبت رسید ورود به انبار"}</h2>
           <form onSubmit={saveReceipt} className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold text-slate-600 sm:col-span-2">کالا یا مواد اولیه
@@ -263,14 +326,20 @@ export default function InventoryPage() {
         {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-700">{message}</p>}
 
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex items-center justify-between gap-3"><div><h2 className="text-sm font-black">موجودی فعلی</h2><p className="mt-1 text-[11px] text-slate-400">بر اساس رسیدهای ورود ثبت‌شده</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-[11px] font-bold text-blue-700">{balances.length.toLocaleString("fa-IR")} کالا</span></div>
+          <div className="flex items-center justify-between gap-3"><div><h2 className="text-sm font-black">موجودی فعلی</h2><p className="mt-1 text-[11px] text-slate-400">پس از محاسبه ورودها و حواله‌های خروج</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-[11px] font-bold text-blue-700">{balances.length.toLocaleString("fa-IR")} کالا</span></div>
           {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت موجودی...</p> : balances.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">هنوز ورودی برای کالاها ثبت نشده است.</p> : <div className="mt-3 divide-y divide-slate-100">{balances.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 py-3"><span className="text-sm font-semibold">{item.name}</span><span className="text-sm font-black text-[#173452]">{faNumber(item.balance)} <span className="text-xs font-normal text-slate-500">{item.unit}</span></span></div>)}</div>}
         </section>
 
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-black">رسیدهای ورود انبار</h2><p className="mt-1 text-[11px] text-slate-400">{receipts.length.toLocaleString("fa-IR")} رسید ثبت‌شده</p></div><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جست‌وجوی نام کالا یا توضیحات..." className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs outline-none focus:border-blue-500 sm:max-w-xs" /></div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-black">رسیدهای ورود انبار</h2><p className="mt-1 text-[11px] text-slate-400">{receipts.filter((row) => row.movement_type === "receipt").length.toLocaleString("fa-IR")} رسید ثبت‌شده</p></div><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جست‌وجوی نام کالا یا توضیحات..." className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs outline-none focus:border-blue-500 sm:max-w-xs" /></div>
           {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت رسیدها...</p> : filteredReceipts.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">رسیدی برای نمایش وجود ندارد.</p> : <div className="mt-3 divide-y divide-slate-100">{filteredReceipts.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><div className="text-sm font-bold">{row.item_name}</div><div className="mt-1 text-xs text-slate-500">{faDate(row.occurred_at.slice(0, 10))} · {faNumber(Number(row.quantity))} {row.unit}</div>{row.notes && <p className="mt-1 text-xs text-slate-400">{row.notes}</p>}</div><div className="flex gap-2"><button type="button" onClick={() => setViewingReceipt(row)} className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-700">نمایش</button><button type="button" onClick={() => editReceipt(row)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deleteReceipt(row.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button></div></article>)}</div>}
         </section>
+
+        {issues.length > 0 && <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <h2 className="text-sm font-black">حواله‌های خروج ثبت‌شده</h2>
+          <p className="mt-1 text-[11px] text-slate-400">{issues.length.toLocaleString("fa-IR")} حواله خروج</p>
+          <div className="mt-3 divide-y divide-slate-100">{issues.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><div className="text-sm font-bold">{row.item_name}</div><div className="mt-1 text-xs text-slate-500">{faDate(row.occurred_at.slice(0, 10))} · {faNumber(Number(row.quantity))} {row.unit}</div>{row.notes && <p className="mt-1 text-xs text-slate-400">{row.notes}</p>}</div><span className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700">خروج از انبار</span></article>)}</div>
+        </section>}
 
         {viewingReceipt && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-3" onClick={() => setViewingReceipt(null)}>
           <section role="dialog" aria-modal="true" aria-labelledby="receipt-details-title" onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
