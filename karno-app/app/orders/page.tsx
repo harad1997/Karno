@@ -111,9 +111,9 @@ function JalaliDatePicker({ value, onChange, placeholder = "انتخاب تار�
   };
   return (
     <div className="relative mt-2">
-      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-gradient-to-l from-white to-blue-50/70 px-3 py-2 shadow-sm transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-100">
+      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-gradient-to-l from-white to-blue-50/70 px-3 py-1.5 shadow-sm transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-100">
         <span className="flex-1 text-center text-sm font-bold tracking-wider text-[#173452]" dir="ltr">{value ? jalaliInput(value) : <span className="font-normal text-slate-400">{placeholder}</span>}</span>
-        <button type="button" aria-label="انتخاب تاریخ از تقویم" onClick={() => setOpen((current) => !current)} className="rounded-lg bg-blue-50 p-2 text-lg text-blue-700 transition hover:bg-blue-100">🗓️</button>
+        <button type="button" aria-label="انتخاب تاریخ از تقویم" onClick={() => setOpen((current) => !current)} className="rounded-lg bg-blue-50 p-1.5 text-base text-blue-700 transition hover:bg-blue-100">🗓️</button>
       </div>
       {open && (
         <div className="absolute right-0 top-full z-40 mt-2 w-[min(19rem,calc(100vw-2.5rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
