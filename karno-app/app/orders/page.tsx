@@ -1,0 +1,370 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type Customer = { id: string; name: string; phone: string | null };
+type OrderLine = {
+  key: number;
+  description: string;
+  quantity: string;
+  unit: string;
+  width: string;
+  height: string;
+  unitPrice: string;
+};
+type Order = {
+  id: string;
+  order_number: string;
+  order_date: string;
+  due_date: string | null;
+  status: string;
+  total: number;
+  notes: string | null;
+  contact_id: string | null;
+  customer_name?: string;
+};
+
+const productOptions = ["پنجره UPVC", "درب UPVC", "شیشه", "درب ضد سرقت", "فریم فلزی", "حفاظ فلزی", "سایر"];
+const statusLabels: Record<string, string> = {
+  draft: "پیش‌نویس",
+  pending: "در انتظار تأیید",
+  confirmed: "تأییدشده",
+  in_production: "در حال تولید",
+  ready: "آماده تحویل",
+  completed: "تکمیل‌شده",
+  cancelled: "لغوشده",
+};
+
+const numberValue = (value: string) => {
+  const normalized = value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/,/g, "").replace(/٬/g, "").trim();
+  return Number(normalized);
+};
+const money = (value: number) => new Intl.NumberFormat("fa-IR").format(value || 0);
+
+export default function OrdersPage() {
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [search, setSearch] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [customerId, setCustomerId] = useState("");
+  const [orderDate, setOrderDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState("");
+  const [notes, setNotes] = useState("");
+  const [lines, setLines] = useState<OrderLine[]>([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
+  const [nextKey, setNextKey] = useState(2);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const loadData = useCallback(async () => {
+    setError("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setError("اتصال پایگاه داده تنظیم نشده است.");
+      setLoading(false);
+      return;
+    }
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) {
+      setError("برای مشاهده سفارش‌ها ابتدا وارد حساب کاربری شو.");
+      setLoading(false);
+      return;
+    }
+    const { data: memberships, error: membershipError } = await supabase
+      .from("workspace_members").select("workspace_id").eq("user_id", userData.user.id).limit(1);
+    if (membershipError) {
+      setError("دریافت اطلاعات کارگاه انجام نشد: " + membershipError.message);
+      setLoading(false);
+      return;
+    }
+    const currentWorkspaceId = memberships?.[0]?.workspace_id;
+    if (!currentWorkspaceId) {
+      setError("برای این حساب هنوز کارگاهی ثبت نشده است.");
+      setLoading(false);
+      return;
+    }
+    setWorkspaceId(currentWorkspaceId);
+
+    const [customerResult, orderResult] = await Promise.all([
+      supabase.from("contacts").select("id, name, phone").eq("workspace_id", currentWorkspaceId).eq("is_customer", true).order("name"),
+      supabase.from("orders").select("id, order_number, order_date, due_date, status, total, notes, contact_id").eq("workspace_id", currentWorkspaceId).eq("order_type", "sale").order("created_at", { ascending: false }),
+    ]);
+    if (customerResult.error) {
+      setError("دریافت فهرست مشتریان انجام نشد: " + customerResult.error.message);
+      setLoading(false);
+      return;
+    }
+    if (orderResult.error) {
+      setError("دریافت سفارش‌ها انجام نشد: " + orderResult.error.message);
+      setLoading(false);
+      return;
+    }
+    const customerList = (customerResult.data ?? []) as Customer[];
+    setCustomers(customerList);
+    const customerNames = new Map(customerList.map((customer) => [customer.id, customer.name]));
+    setOrders((orderResult.data ?? []).map((order) => ({
+      ...order,
+      total: Number(order.total),
+      customer_name: order.contact_id ? customerNames.get(order.contact_id) : undefined,
+    })) as Order[]);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const filteredOrders = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    if (!term) return orders;
+    return orders.filter((order) => [order.order_number, order.customer_name ?? "", statusLabels[order.status] ?? order.status]
+      .some((value) => value.toLocaleLowerCase().includes(term)));
+  }, [orders, search]);
+
+  const grandTotal = lines.reduce((sum, line) => {
+    const quantity = numberValue(line.quantity);
+    const price = numberValue(line.unitPrice);
+    return sum + (Number.isFinite(quantity) && Number.isFinite(price) ? quantity * price : 0);
+  }, 0);
+
+  function updateLine(key: number, field: keyof Omit<OrderLine, "key">, value: string) {
+    setLines((current) => current.map((line) => line.key === key ? { ...line, [field]: value } : line));
+  }
+
+  function addLine() {
+    setLines((current) => [...current, { key: nextKey, description: "", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
+    setNextKey((value) => value + 1);
+  }
+
+  async function saveOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    if (!customerId) { setError("ابتدا مشتری سفارش را انتخاب کن."); return; }
+    if (!lines.length || lines.some((line) => !line.description.trim() || !(numberValue(line.quantity) > 0) || !(numberValue(line.unitPrice) >= 0))) {
+      setError("شرح کالا، تعداد معتبر و قیمت واحد را برای همه ردیف‌ها وارد کن.");
+      return;
+    }
+    if (lines.some((line) => (line.width && !(numberValue(line.width) > 0)) || (line.height && !(numberValue(line.height) > 0))) {
+      setError("ابعاد واردشده باید عددی بزرگ‌تر از صفر باشند.");
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
+
+    setSaving(true);
+    const orderNumber = "K-" + Date.now().toString();
+    const preparedLines = lines.map((line) => {
+      const quantity = numberValue(line.quantity);
+      const unitPrice = numberValue(line.unitPrice);
+      return {
+        description: line.description.trim(),
+        quantity,
+        unit: line.unit,
+        unit_price: unitPrice,
+        line_total: quantity * unitPrice,
+        width_mm: line.width ? Math.round(numberValue(line.width)) : null,
+        height_mm: line.height ? Math.round(numberValue(line.height)) : null,
+      };
+    });
+    const subtotal = preparedLines.reduce((sum, line) => sum + line.line_total, 0);
+    const { data: createdOrder, error: orderError } = await supabase.from("orders").insert({
+      workspace_id: workspaceId,
+      contact_id: customerId,
+      order_number: orderNumber,
+      order_type: "sale",
+      status: "draft",
+      order_date: orderDate,
+      due_date: dueDate || null,
+      notes: notes.trim() || null,
+      subtotal,
+      discount: 0,
+      total: subtotal,
+    }).select("id").single();
+
+    if (orderError || !createdOrder) {
+      setError("ثبت سفارش انجام نشد: " + (orderError?.message ?? "پاسخی از پایگاه داده دریافت نشد."));
+      setSaving(false);
+      return;
+    }
+
+    const { error: linesError } = await supabase.from("order_lines").insert(
+      preparedLines.map((line) => ({ ...line, order_id: createdOrder.id }))
+    );
+    if (linesError) {
+      setError("سفارش ایجاد شد، اما ثبت ردیف‌های آن کامل نشد. شماره سفارش: " + orderNumber + "؛ " + linesError.message);
+      setSaving(false);
+      await loadData();
+      return;
+    }
+
+    setCustomerId("");
+    setOrderDate(new Date().toISOString().slice(0, 10));
+    setDueDate("");
+    setNotes("");
+    setLines([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
+    setNextKey(2);
+    setShowForm(false);
+    setMessage("سفارش " + orderNumber + " با موفقیت ثبت شد.");
+    await loadData();
+    setSaving(false);
+  }
+
+  return (
+    <main dir="rtl" className="min-h-screen bg-[#f3f5f9] px-3 py-5 text-[#26364b] sm:px-6 sm:py-7">
+      <div className="mx-auto max-w-5xl">
+        <Link href="/" className="text-xs font-semibold text-[#2871ca]">← بازگشت به داشبورد</Link>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-black text-[#173452]">فروش و سفارش‌ها</h1>
+            <p className="mt-2 text-xs text-slate-500">ثبت سفارش مشتری و پیگیری وضعیت تولید و تحویل</p>
+          </div>
+          <button type="button" onClick={() => { setShowForm((value) => !value); setError(""); setMessage(""); }}
+            className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white">
+            {showForm ? "بستن فرم" : "+ ثبت سفارش جدید"}
+          </button>
+        </div>
+
+        {showForm && (
+          <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <h2 className="text-sm font-black">اطلاعات سفارش جدید</h2>
+            <form onSubmit={saveOrder} className="mt-4 space-y-5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-600">
+                  مشتری <span className="text-red-500">*</span>
+                  <select required value={customerId} onChange={(event) => setCustomerId(event.target.value)}
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500">
+                    <option value="">انتخاب مشتری</option>
+                    {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}{customer.phone ? " - " + customer.phone : ""}</option>)}
+                  </select>
+                  {customers.length === 0 && <span className="mt-1 block text-[11px] text-amber-600">هنوز مشتری ثبت نکرده‌ای؛ ابتدا از بخش مشتریان یک مشتری اضافه کن.</span>}
+                </label>
+                <label className="text-xs font-semibold text-slate-600">
+                  تاریخ سفارش
+                  <input type="date" required value={orderDate} onChange={(event) => setOrderDate(event.target.value)}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">
+                  تاریخ تحویل (اختیاری)
+                  <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                </label>
+              </div>
+
+              <div>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-black">اقلام سفارش</h3>
+                  <button type="button" onClick={addLine} className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-bold text-[#2871ca]">+ افزودن ردیف</button>
+                </div>
+                <div className="space-y-3">
+                  {lines.map((line, index) => (
+                    <div key={line.key} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <div className="mb-3 flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-600">ردیف {index + 1}</span>
+                        {lines.length > 1 && <button type="button" onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))} className="text-xs text-red-600">حذف ردیف</button>}
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <label className="text-xs font-semibold text-slate-600 sm:col-span-2 lg:col-span-1">
+                          شرح کالا یا خدمت
+                          <input list="karno-product-options" value={line.description} onChange={(event) => updateLine(line.key, "description", event.target.value)}
+                            placeholder="مثلاً پنجره UPVC" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                          <datalist id="karno-product-options">{productOptions.map((option) => <option key={option} value={option} />)}</datalist>
+                        </label>
+                        <label className="text-xs font-semibold text-slate-600">
+                          تعداد
+                          <input inputMode="decimal" value={line.quantity} onChange={(event) => updateLine(line.key, "quantity", event.target.value)}
+                            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-600">
+                          واحد
+                          <select value={line.unit} onChange={(event) => updateLine(line.key, "unit", event.target.value)}
+                            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                            {["عدد", "متر", "متر مربع", "بسته", "شاخه", "کیلوگرم"].map((unit) => <option key={unit}>{unit}</option>)}
+                          </select>
+                        </label>
+                        <label className="text-xs font-semibold text-slate-600">
+                          عرض (میلی‌متر)
+                          <input inputMode="numeric" value={line.width} onChange={(event) => updateLine(line.key, "width", event.target.value)} placeholder="اختیاری"
+                            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-600">
+                          ارتفاع (میلی‌متر)
+                          <input inputMode="numeric" value={line.height} onChange={(event) => updateLine(line.key, "height", event.target.value)} placeholder="اختیاری"
+                            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-600">
+                          قیمت واحد (تومان)
+                          <input inputMode="numeric" value={line.unitPrice} onChange={(event) => updateLine(line.key, "unitPrice", event.target.value)} placeholder="مثلاً ۱۵۰۰۰۰۰"
+                            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500" />
+                        </label>
+                      </div>
+                      <div className="mt-3 text-left text-xs font-bold text-slate-600">جمع ردیف: {money((numberValue(line.quantity) || 0) * (numberValue(line.unitPrice) || 0))} تومان</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-4 rounded-xl bg-blue-50 p-4 text-left">
+                  <div className="text-xs text-slate-500">جمع کل سفارش</div>
+                  <div className="mt-1 text-lg font-black text-[#173452]">{money(grandTotal)} تومان</div>
+                </div>
+              </div>
+
+              <label className="block text-xs font-semibold text-slate-600">
+                توضیحات سفارش
+                <textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="توضیحات تکمیلی (اختیاری)"
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" disabled={saving || customers.length === 0} className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">
+                  {saving ? "در حال ثبت..." : "ثبت سفارش"}
+                </button>
+                <button type="button" onClick={() => setShowForm(false)} className="rounded-xl border border-slate-200 px-5 py-3 text-xs font-semibold text-slate-600">انصراف</button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-xs leading-6 text-red-700">{error}</p>}
+        {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-700">{message}</p>}
+
+        <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-black">فهرست سفارش‌های فروش</h2>
+              <p className="mt-1 text-[11px] text-slate-400">{orders.length.toLocaleString("fa-IR")} سفارش ثبت‌شده</p>
+            </div>
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جست‌وجوی شماره سفارش یا مشتری..."
+              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs outline-none focus:border-blue-500 sm:max-w-xs" />
+          </div>
+          {loading ? (
+            <p className="py-12 text-center text-xs text-slate-400">در حال دریافت سفارش‌ها...</p>
+          ) : filteredOrders.length === 0 ? (
+            <div className="py-12 text-center">
+              <div className="text-sm font-bold text-slate-600">{search ? "سفارشی با این مشخصات پیدا نشد." : "هنوز سفارشی ثبت نشده است."}</div>
+              <p className="mt-2 text-xs text-slate-400">{search ? "عبارت جست‌وجو را تغییر بده." : "برای شروع، روی «ثبت سفارش جدید» بزن."}</p>
+            </div>
+          ) : (
+            <div className="mt-4 divide-y divide-slate-100">
+              {filteredOrders.map((order) => (
+                <article key={order.id} className="py-4 first:pt-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold text-sm text-[#173452]">{order.order_number}</div>
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-600">{statusLabels[order.status] ?? order.status}</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
+                    <span>مشتری: {order.customer_name ?? "مشتری حذف‌شده"}</span>
+                    <span>تاریخ: {new Date(order.order_date + "T00:00:00").toLocaleDateString("fa-IR")}</span>
+                    <span className="font-bold text-[#2871ca]">{money(order.total)} تومان</span>
+                  </div>
+                  {order.due_date && <div className="mt-2 text-[11px] text-slate-400">تاریخ تحویل: {new Date(order.due_date + "T00:00:00").toLocaleDateString("fa-IR")}</div>}
+                  {order.notes && <p className="mt-2 text-xs leading-6 text-slate-400">{order.notes}</p>}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
