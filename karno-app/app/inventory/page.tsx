@@ -283,7 +283,7 @@ export default function InventoryPage() {
           </form>
         </section>}
 
-        {showForm && <section> className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        {showForm && <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-sm font-black">{editingId ? "ویرایش رسید ورود کالا" : "ثبت رسید ورود به انبار"}</h2>
           <form onSubmit={saveReceipt} className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold text-slate-600 sm:col-span-2">کالا یا مواد اولیه
