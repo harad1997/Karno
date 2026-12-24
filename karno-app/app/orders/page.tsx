@@ -49,6 +49,7 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [customerId, setCustomerId] = useState("");
   const [orderDate, setOrderDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState("");
@@ -138,6 +139,40 @@ export default function OrdersPage() {
     setNextKey((value) => value + 1);
   }
 
+
+  async function editOrder(order: Order) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setError(""); setMessage("");
+    const { data: savedLines, error: linesError } = await supabase.from("order_lines")
+      .select("description, quantity, unit, width_mm, height_mm, unit_price")
+      .eq("order_id", order.id).order("created_at", { ascending: true });
+    if (linesError) { setError("دریافت اقلام سفارش برای ویرایش انجام نشد: " + linesError.message); return; }
+    setEditingOrderId(order.id);
+    setCustomerId(order.contact_id ?? "");
+    setOrderDate(order.order_date);
+    setDueDate(order.due_date ?? "");
+    setNotes(order.notes ?? "");
+    setLines((savedLines ?? []).map((line, index) => ({
+      key: index + 1, description: line.description, quantity: String(line.quantity), unit: line.unit,
+      width: line.width_mm == null ? "" : String(line.width_mm),
+      height: line.height_mm == null ? "" : String(line.height_mm),
+      unitPrice: String(line.unit_price),
+    })));
+    setNextKey((savedLines?.length ?? 0) + 1);
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function deleteOrder(id: string) {
+    if (!window.confirm("از حذف این سفارش مطمئنی؟")) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) return;
+    const { error: deleteError } = await supabase.from("orders").delete().eq("id", id).eq("workspace_id", workspaceId);
+    if (deleteError) { setError("حذف سفارش انجام نشد: " + deleteError.message); return; }
+    setMessage("سفارش حذف شد."); await loadData();
+  }
+
   async function saveOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -170,7 +205,7 @@ export default function OrdersPage() {
       };
     });
     const subtotal = preparedLines.reduce((sum, line) => sum + line.line_total, 0);
-    const { data: createdOrder, error: orderError } = await supabase.from("orders").insert({
+    const orderPayload = {
       workspace_id: workspaceId,
       contact_id: customerId,
       order_number: orderNumber,
@@ -182,16 +217,30 @@ export default function OrdersPage() {
       subtotal,
       discount: 0,
       total: subtotal,
-    }).select("id").single();
+    };
+    let orderId = editingOrderId;
+    let orderError = null as { message: string } | null;
+    if (editingOrderId) {
+      const { error } = await supabase.from("orders").update(orderPayload).eq("id", editingOrderId).eq("workspace_id", workspaceId);
+      orderError = error;
+      if (!error) {
+        const { error: removeLinesError } = await supabase.from("order_lines").delete().eq("order_id", editingOrderId);
+        if (removeLinesError) orderError = removeLinesError;
+      }
+    } else {
+      const { data: createdOrder, error } = await supabase.from("orders").insert(orderPayload).select("id").single();
+      orderError = error;
+      orderId = createdOrder?.id ?? null;
+    }
 
-    if (orderError || !createdOrder) {
+    if (orderError || !orderId) {
       setError("ثبت سفارش انجام نشد: " + (orderError?.message ?? "پاسخی از پایگاه داده دریافت نشد."));
       setSaving(false);
       return;
     }
 
     const { error: linesError } = await supabase.from("order_lines").insert(
-      preparedLines.map((line) => ({ ...line, order_id: createdOrder.id }))
+      preparedLines.map((line) => ({ ...line, order_id: orderId }))
     );
     if (linesError) {
       setError("سفارش ایجاد شد، اما ثبت ردیف‌های آن کامل نشد. شماره سفارش: " + orderNumber + "؛ " + linesError.message);
@@ -200,6 +249,7 @@ export default function OrdersPage() {
       return;
     }
 
+    setEditingOrderId(null);
     setCustomerId("");
     setOrderDate(new Date().toISOString().slice(0, 10));
     setDueDate("");
@@ -207,7 +257,7 @@ export default function OrdersPage() {
     setLines([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
     setNextKey(2);
     setShowForm(false);
-    setMessage("سفارش " + orderNumber + " با موفقیت ثبت شد.");
+    setMessage(editingOrderId ? "تغییرات سفارش ذخیره شد." : "سفارش " + orderNumber + " با موفقیت ثبت شد.");
     await loadData();
     setSaving(false);
   }
@@ -229,7 +279,7 @@ export default function OrdersPage() {
 
         {showForm && (
           <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <h2 className="text-sm font-black">اطلاعات سفارش جدید</h2>
+            <h2 className="text-sm font-black">{editingOrderId ? "ویرایش سفارش" : "اطلاعات سفارش جدید"}</h2>
             <form onSubmit={saveOrder} className="mt-4 space-y-5">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold text-slate-600">
@@ -317,9 +367,9 @@ export default function OrdersPage() {
               </label>
               <div className="flex flex-wrap gap-2">
                 <button type="submit" disabled={saving || customers.length === 0} className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">
-                  {saving ? "در حال ثبت..." : "ثبت سفارش"}
+                  {saving ? "در حال ذخیره..." : editingOrderId ? "ذخیره تغییرات" : "ثبت سفارش"}
                 </button>
-                <button type="button" onClick={() => setShowForm(false)} className="rounded-xl border border-slate-200 px-5 py-3 text-xs font-semibold text-slate-600">انصراف</button>
+                <button type="button" onClick={() => { setShowForm(false); setEditingOrderId(null); }} className="rounded-xl border border-slate-200 px-5 py-3 text-xs font-semibold text-slate-600">انصراف</button>
               </div>
             </form>
           </section>
@@ -347,7 +397,9 @@ export default function OrdersPage() {
           ) : (
             <div className="mt-4 divide-y divide-slate-100">
               {filteredOrders.map((order) => (
-                <article key={order.id} className="py-4 first:pt-2">
+                <article key={order.id} className="py-4 first:pt-2"> 
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-bold text-sm text-[#173452]">{order.order_number}</div>
                     <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-600">{statusLabels[order.status] ?? order.status}</span>
@@ -359,6 +411,12 @@ export default function OrdersPage() {
                   </div>
                   {order.due_date && <div className="mt-2 text-[11px] text-slate-400">تاریخ تحویل: {new Date(order.due_date + "T00:00:00").toLocaleDateString("fa-IR")}</div>}
                   {order.notes && <p className="mt-2 text-xs leading-6 text-slate-400">{order.notes}</p>}
+
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button type="button" onClick={() => editOrder(order)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button>
+                      <button type="button" onClick={() => deleteOrder(order.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button>
+                    </div>
                 </article>
               ))}
             </div>
