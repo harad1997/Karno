@@ -186,22 +186,53 @@ export default function ReportsPage() {
       const unitCost = orderedQty > 0 ? matched.reduce((sum, line) => sum + Number(line.quantity) * Number(line.unit_price), 0) / orderedQty : 0;
       return { ...m, unitCost };
     }).filter(m => m.unitCost > 0);
+    const salesInRangeIds = new Set(sales.map(o => o.id));
     const orderMaterialCosts = new Map<string, number>();
+    const orderUncostedCounts = new Map<string, number>();
+    const orderConsumptionCounts = new Map<string, number>();
     let uncostedConsumptionCount = 0;
     const allSaleOrderIds = new Set(activeOrders.filter(o => o.order_type === "sale").map(o => o.id));
-    const linkedConsumptions = periodMovements.filter(m => (m.movement_type === "consumption" || m.movement_type === "waste") && m.order_id && allSaleOrderIds.has(m.order_id));
+    // هزینه مواد سفارش‌های بازه بر اساس تمام حواله‌های متصل به همان سفارش محاسبه می‌شود؛
+    // تاریخ مصرف ممکن است با تاریخ ثبت سفارش در دو بازه متفاوت باشد.
+    const linkedConsumptions = movements.filter(m =>
+      (m.movement_type === "consumption" || m.movement_type === "waste") &&
+      m.order_id && allSaleOrderIds.has(m.order_id) && salesInRangeIds.has(m.order_id)
+    );
     linkedConsumptions.forEach(consumption => {
-      const priorReceipts = allPricedReceipts.filter(receipt => receipt.item_id === consumption.item_id && receipt.occurred_at <= consumption.occurred_at);
+      const orderId = consumption.order_id as string;
+      orderConsumptionCounts.set(orderId, (orderConsumptionCounts.get(orderId) ?? 0) + 1);
+      const priorReceipts = allPricedReceipts.filter(receipt =>
+        receipt.item_id === consumption.item_id && receipt.occurred_at <= consumption.occurred_at
+      );
       const qty = priorReceipts.reduce((sum, receipt) => sum + Number(receipt.quantity), 0);
       const value = priorReceipts.reduce((sum, receipt) => sum + Number(receipt.quantity) * receipt.unitCost, 0);
-      if (!qty || !value) { uncostedConsumptionCount += 1; return; }
+      if (!qty || !value) {
+        uncostedConsumptionCount += 1;
+        orderUncostedCounts.set(orderId, (orderUncostedCounts.get(orderId) ?? 0) + 1);
+        return;
+      }
       const cost = Number(consumption.quantity) * value / qty;
-      orderMaterialCosts.set(consumption.order_id as string, (orderMaterialCosts.get(consumption.order_id as string) ?? 0) + cost);
+      orderMaterialCosts.set(orderId, (orderMaterialCosts.get(orderId) ?? 0) + cost);
     });
-    const unlinkedConsumptionCount = periodMovements.filter(m => (m.movement_type === "consumption" || m.movement_type === "waste") && !m.order_id).length;
+    const unlinkedConsumptionCount = periodMovements.filter(m =>
+      (m.movement_type === "consumption" || m.movement_type === "waste") && !m.order_id
+    ).length;
     const materialCostTotal = [...orderMaterialCosts.values()].reduce((sum, value) => sum + value, 0);
-    const orderMaterialCostRows = [...orderMaterialCosts.entries()].map(([orderId, amount]) => ({ orderNumber: activeOrders.find(o => o.id === orderId)?.order_number ?? "—", amount })).sort((a,b) => b.amount - a.amount).slice(0,5);
-    return { sales, purchases, salesTotal, purchaseTotal, received, paid, expensesTotal, periodExpenses, expenseCategories, regions, stages: [...stages.entries()].map(([key,count])=>({name:stageNames[key] ?? key,count})), topProducts, incoming, outgoing, countAdjustments, periodPayments, periodMovements, materialCostTotal, orderMaterialCostRows, uncostedConsumptionCount, unlinkedConsumptionCount };
+    const orderProfitRows = sales.map(order => {
+      const materialCost = orderMaterialCosts.get(order.id) ?? 0;
+      const missingCount = orderUncostedCounts.get(order.id) ?? 0;
+      const usageCount = orderConsumptionCounts.get(order.id) ?? 0;
+      return {
+        orderNumber: order.order_number,
+        revenue: Number(order.total),
+        materialCost,
+        grossAfterMaterials: Number(order.total) - materialCost,
+        usageCount,
+        missingCount,
+        complete: usageCount > 0 && missingCount === 0,
+      };
+    }).sort((a,b) => b.revenue - a.revenue);
+    return { sales, purchases, salesTotal, purchaseTotal, received, paid, expensesTotal, periodExpenses, expenseCategories, regions, stages: [...stages.entries()].map(([key,count])=>({name:stageNames[key] ?? key,count})), topProducts, incoming, outgoing, countAdjustments, periodPayments, periodMovements, materialCostTotal, orderProfitRows, uncostedConsumptionCount, unlinkedConsumptionCount };
   }, [orders, contacts, payments, movements, lines, expenses, fromDate, toDate]);
 
   const maxRegion = Math.max(1, ...report.regions.map(r => r.count));
@@ -244,11 +275,15 @@ export default function ReportsPage() {
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="font-black text-[#173452]">بهای مواد مصرف‌شده در سفارش‌ها</h2>
-          <p className="mt-1 text-xs text-slate-500">برآورد بر اساس حواله‌های خروج متصل به سفارش و میانگین بهای خریدهای ثبت‌شده تا تاریخ مصرف</p>
-          <div className="mt-3 text-2xl font-black text-[#173e68]">{faMoney(report.materialCostTotal)} <span className="text-xs font-semibold">تومان</span></div>
-          {report.orderMaterialCostRows.length ? <div className="mt-3 divide-y divide-slate-100">{report.orderMaterialCostRows.map(row => <div key={row.orderNumber} className="flex items-center justify-between gap-3 py-2 text-sm"><span className="font-semibold text-slate-700">{row.orderNumber}</span><b>{faMoney(row.amount)} تومان</b></div>)}</div> : <Empty text="برای این بازه حواله مصرف متصل به سفارش فروش و دارای بهای خرید پیدا نشد." />}
-          {(report.uncostedConsumptionCount > 0 || report.unlinkedConsumptionCount > 0) && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">برای {faCount(report.uncostedConsumptionCount)} حواله، بهای خرید قابل محاسبه نبود و {faCount(report.unlinkedConsumptionCount)} حواله نیز به سفارش فروش متصل نیست. این موارد در جمع بالا لحاظ نشده‌اند.</p>}
+          <h2 className="font-black text-[#173452]">بهای مواد و سود اولیه سفارش‌ها</h2>
+          <p className="mt-1 text-xs leading-6 text-slate-500">برای هر سفارش، مبلغ فروش منهای بهای مواد مصرفی و ضایعات ثبت‌شده نمایش داده می‌شود. بهای مواد برآوردی و بر اساس میانگین قیمت خریدهای دارای رسید تا تاریخ مصرف است.</p>
+          <div className="mt-3 text-xl font-black text-[#173e68]">{faMoney(report.materialCostTotal)} <span className="text-xs font-semibold">تومان بهای مواد در سفارش‌های این بازه</span></div>
+          {report.orderProfitRows.length ? <div className="mt-3 divide-y divide-slate-100">{report.orderProfitRows.map(row => <div key={row.orderNumber} className="py-3">
+            <div className="flex items-center justify-between gap-2"><b className="text-sm text-[#173452]">{row.orderNumber}</b><span className={"rounded-lg px-2 py-1 text-[10px] font-bold " + (row.complete ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")}>{row.complete ? "هزینه مواد ثبت شده" : row.usageCount === 0 ? "مصرف ثبت نشده" : "بهای برخی مواد نامشخص"}</span></div>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]"><div><div className="text-slate-400">مبلغ فروش</div><b className="mt-1 block text-slate-700">{faMoney(row.revenue)}</b></div><div><div className="text-slate-400">بهای مواد</div><b className="mt-1 block text-slate-700">{faMoney(row.materialCost)}</b></div><div><div className="text-slate-400">مانده پس از مواد</div><b className={"mt-1 block " + (row.grossAfterMaterials >= 0 ? "text-emerald-700" : "text-rose-700")}>{faMoney(row.grossAfterMaterials)}</b></div></div>
+            {row.missingCount > 0 && <p className="mt-2 text-[10px] text-amber-700">بهای {faCount(row.missingCount)} ردیف مصرف/ضایعات قابل محاسبه نبود.</p>}
+          </div>)}</div> : <Empty text="در این بازه سفارش فروشی ثبت نشده است." />}
+          {(report.uncostedConsumptionCount > 0 || report.unlinkedConsumptionCount > 0) && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">{faCount(report.uncostedConsumptionCount)} حواله متصل به سفارش، بهای خرید قابل محاسبه نداشتند؛ {faCount(report.unlinkedConsumptionCount)} حواله نیز به سفارش فروش متصل نیستند.</p>}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="font-black text-[#173452]">جزئیات هزینه‌های کارگاه</h2><p className="mt-1 text-xs text-slate-500">هزینه‌های ثبت‌شده در بازه انتخابی</p>
