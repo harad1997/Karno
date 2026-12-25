@@ -36,7 +36,7 @@ function movementInfo(row: Movement) {
   const title = row.movement_type === "adjustment"
     ? increase ? "افزایش موجودی · انبارگردانی" : decrease ? "کاهش موجودی · انبارگردانی" : "اصلاح موجودی"
     : labels[row.movement_type];
-  const note = (row.notes ?? "").replace(/^__karno_count_(increase|decrease)__\\s*/, "").trim();
+  const note = (row.notes ?? "").replace(/^__karno_count_(?:increase|decrease)__\s*/, "").trim();
   return { positive, negative, title, note };
 }
 
