@@ -352,6 +352,10 @@ export default function PurchasesPage() {
       setError("دریافت اطلاعات رسید سفارش انجام نشد: " + (lineError?.message ?? movementError?.message ?? "خطای نامشخص"));
       setReceiptOrder(null); setReceiptLoading(false); return;
     }
+    if ((orderLines ?? []).some((line) => !line.item_id)) {
+      setError("برای ثبت رسید انبار، ابتدا سفارش را ویرایش کن و تمام ردیف‌های آن را به کالاهای فهرست مرکزی متصل و ذخیره کن.");
+      setReceiptOrder(null); setReceiptLoading(false); return;
+    }
     const grouped = new Map<string, ReceiptDraft>();
     for (const line of orderLines ?? []) {
       if (!line.item_id) continue;
