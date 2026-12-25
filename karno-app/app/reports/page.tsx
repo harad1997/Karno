@@ -189,7 +189,7 @@ export default function ReportsPage() {
     const orderMaterialCosts = new Map<string, number>();
     let uncostedConsumptionCount = 0;
     const allSaleOrderIds = new Set(activeOrders.filter(o => o.order_type === "sale").map(o => o.id));
-    const linkedConsumptions = periodMovements.filter(m => m.movement_type === "consumption" && m.order_id && allSaleOrderIds.has(m.order_id));
+    const linkedConsumptions = periodMovements.filter(m => (m.movement_type === "consumption" || m.movement_type === "waste") && m.order_id && allSaleOrderIds.has(m.order_id));
     linkedConsumptions.forEach(consumption => {
       const priorReceipts = allPricedReceipts.filter(receipt => receipt.item_id === consumption.item_id && receipt.occurred_at <= consumption.occurred_at);
       const qty = priorReceipts.reduce((sum, receipt) => sum + Number(receipt.quantity), 0);
@@ -198,7 +198,7 @@ export default function ReportsPage() {
       const cost = Number(consumption.quantity) * value / qty;
       orderMaterialCosts.set(consumption.order_id as string, (orderMaterialCosts.get(consumption.order_id as string) ?? 0) + cost);
     });
-    const unlinkedConsumptionCount = periodMovements.filter(m => m.movement_type === "consumption" && !m.order_id).length;
+    const unlinkedConsumptionCount = periodMovements.filter(m => (m.movement_type === "consumption" || m.movement_type === "waste") && !m.order_id).length;
     const materialCostTotal = [...orderMaterialCosts.values()].reduce((sum, value) => sum + value, 0);
     const orderMaterialCostRows = [...orderMaterialCosts.entries()].map(([orderId, amount]) => ({ orderNumber: activeOrders.find(o => o.id === orderId)?.order_number ?? "—", amount })).sort((a,b) => b.amount - a.amount).slice(0,5);
     return { sales, purchases, salesTotal, purchaseTotal, received, paid, expensesTotal, periodExpenses, expenseCategories, regions, stages: [...stages.entries()].map(([key,count])=>({name:stageNames[key] ?? key,count})), topProducts, incoming, outgoing, countAdjustments, periodPayments, periodMovements, materialCostTotal, orderMaterialCostRows, uncostedConsumptionCount, unlinkedConsumptionCount };
