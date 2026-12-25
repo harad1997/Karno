@@ -421,7 +421,8 @@ export default function InventoryPage() {
             </label>
             <label className="text-xs font-semibold text-slate-600 sm:col-span-2">مصرف برای سفارش فروش (اختیاری)
               <select value={issueOrderId} onChange={(e) => setIssueOrderId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">بدون اتصال به سفارش</option>{salesOrders.map((order) => <option key={order.id} value={order.id}>{order.customer_name ?? "مشتری نامشخص"} — {order.order_number}</option>)}</select>
-            </label>\n            <label className="text-xs font-semibold text-slate-600">مقدار خروج
+            </label>
+            <label className="text-xs font-semibold text-slate-600">مقدار خروج
               <input required inputMode="decimal" value={issueQuantity} onChange={(e) => setIssueQuantity(e.target.value)} placeholder="مثلاً ۲" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
             </label>
             <label className="text-xs font-semibold text-slate-600">تاریخ خروج
