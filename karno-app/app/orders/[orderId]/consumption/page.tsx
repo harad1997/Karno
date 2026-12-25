@@ -36,6 +36,7 @@ export default function OrderConsumptionPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [materials, setMaterials] = useState<Record<string, MaterialRow[]>>({});
+  const [expandedMaterials, setExpandedMaterials] = useState<Record<string, number[]>>({});
   const [paymentReceived, setPaymentReceived] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingLineId, setSavingLineId] = useState("");
@@ -102,6 +103,7 @@ export default function OrderConsumptionPage() {
       }));
     });
     setMaterials(grouped);
+    setExpandedMaterials({});
     setNextKey(key);
     setLoading(false);
   }, [orderId]);
@@ -123,7 +125,15 @@ export default function OrderConsumptionPage() {
 
   function addMaterial(lineId: string) {
     setMaterials(current => ({ ...current, [lineId]: [{ key: nextKey, itemId: "", consumed: "", waste: "", notes: "" }, ...(current[lineId] ?? [])] }));
+    setExpandedMaterials(current => ({ ...current, [lineId]: [nextKey, ...(current[lineId] ?? [])] }));
     setNextKey(value => value + 1);
+  }
+
+  function toggleMaterial(lineId: string, key: number) {
+    setExpandedMaterials(current => {
+      const open = current[lineId] ?? [];
+      return { ...current, [lineId]: open.includes(key) ? open.filter(value => value !== key) : [...open, key] };
+    });
   }
 
   function updateMaterial(lineId: string, key: number, field: keyof Omit<MaterialRow, "key">, value: string) {
@@ -132,6 +142,7 @@ export default function OrderConsumptionPage() {
 
   function removeMaterial(lineId: string, key: number) {
     setMaterials(current => ({ ...current, [lineId]: (current[lineId] ?? []).filter(row => row.key !== key) }));
+    setExpandedMaterials(current => ({ ...current, [lineId]: (current[lineId] ?? []).filter(value => value !== key) }));
   }
 
   async function deleteMaterials(line: OrderLine) {
@@ -238,7 +249,19 @@ export default function OrderConsumptionPage() {
               {rows.length === 0 ? <p className="py-6 text-center text-xs text-slate-400">هنوز ماده‌ای برای این محصول ثبت نشده است.</p> : <div className="mt-3 space-y-3">
                 {rows.map(row => {
                   const item = items.find(entry => entry.id === row.itemId);
-                  return <div key={row.key} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  const expanded = (expandedMaterials[line.id] ?? []).includes(row.key);
+                  if (!expanded) return <div key={row.key} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-[#173452]">{item?.name ?? "ماده انتخاب‌نشده"}</div>
+                      <div className="mt-1 text-[11px] text-slate-500">مصرف: {row.consumed ? fa(numeric(row.consumed)) : "۰"} · ضایعات: {row.waste ? fa(numeric(row.waste)) : "۰"} {item?.unit ?? ""}</div>
+                    </div>
+                    <button type="button" disabled={!paymentReceived} onClick={() => toggleMaterial(line.id, row.key)} className="shrink-0 rounded-lg border border-blue-200 bg-white px-3 py-2 text-[11px] font-bold text-blue-700 disabled:opacity-40">ویرایش</button>
+                  </div>;
+                  return <div key={row.key} className="rounded-xl border border-blue-200 bg-blue-50/40 p-3">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-blue-700">ویرایش ماده</span>
+                      <button type="button" onClick={() => toggleMaterial(line.id, row.key)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-600">بستن</button>
+                    </div>
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex-1 text-xs font-semibold text-slate-600">کالا یا ماده اولیه
                         <select disabled={!paymentReceived} value={row.itemId} onChange={event => updateMaterial(line.id, row.key, "itemId", event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
