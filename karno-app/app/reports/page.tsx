@@ -188,7 +188,8 @@ export default function ReportsPage() {
     }).filter(m => m.unitCost > 0);
     const orderMaterialCosts = new Map<string, number>();
     let uncostedConsumptionCount = 0;
-    const linkedConsumptions = periodMovements.filter(m => m.movement_type === "consumption" && m.order_id && sales.some(o => o.id === m.order_id));
+    const allSaleOrderIds = new Set(activeOrders.filter(o => o.order_type === "sale").map(o => o.id));
+    const linkedConsumptions = periodMovements.filter(m => m.movement_type === "consumption" && m.order_id && allSaleOrderIds.has(m.order_id));
     linkedConsumptions.forEach(consumption => {
       const priorReceipts = allPricedReceipts.filter(receipt => receipt.item_id === consumption.item_id && receipt.occurred_at <= consumption.occurred_at);
       const qty = priorReceipts.reduce((sum, receipt) => sum + Number(receipt.quantity), 0);
