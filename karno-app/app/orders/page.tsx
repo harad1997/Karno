@@ -307,6 +307,10 @@ export default function OrdersPage() {
   async function editOrder(order: Order) {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
+    const { data: usedMaterials, error: usageCheckError } = await supabase.from("stock_movements")
+      .select("id").eq("order_id", order.id).in("movement_type", ["consumption", "waste"]).limit(1);
+    if (usageCheckError) { setError("بررسی سوابق مصرف مواد انجام نشد: " + usageCheckError.message); return; }
+    if (usedMaterials?.length) { setError("برای این سفارش مصرف مواد ثبت شده است؛ برای حفظ سوابق، ویرایش اقلام سفارش مجاز نیست."); return; }
     setError(""); setMessage("");
     const { data: savedLines, error: linesError } = await supabase.from("order_lines")
       .select("description, quantity, unit, width_mm, height_mm, unit_price")
@@ -342,9 +346,13 @@ export default function OrdersPage() {
   }
 
   async function deleteOrder(id: string) {
-    if (!window.confirm("از حذف این سفارش مطمئنی؟")) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !workspaceId) return;
+    const { data: usedMaterials, error: usageCheckError } = await supabase.from("stock_movements")
+      .select("id").eq("order_id", id).in("movement_type", ["consumption", "waste"]).limit(1);
+    if (usageCheckError) { setError("بررسی سوابق مصرف مواد انجام نشد: " + usageCheckError.message); return; }
+    if (usedMaterials?.length) { setError("برای این سفارش مصرف مواد ثبت شده است؛ ابتدا باید سوابق مصرف تعیین تکلیف شوند. حذف سفارش مجاز نیست."); return; }
+    if (!window.confirm("از حذف این سفارش مطمئنی؟")) return;
     const { error: deleteError } = await supabase.from("orders").delete().eq("id", id).eq("workspace_id", workspaceId);
     if (deleteError) { setError("حذف سفارش انجام نشد: " + deleteError.message); return; }
     setMessage("سفارش حذف شد."); await loadData();
@@ -676,6 +684,7 @@ export default function OrdersPage() {
                         {productionStages.map((stage) => <option key={stage.value} value={stage.value}>{stage.label}</option>)}
                       </select>
                       <button type="button" onClick={() => viewOrder(order)} className="rounded-lg border border-slate-200 px-2.5 py-2 text-[11px] font-semibold text-slate-700">نمایش</button>
+                      <Link href={"/orders/" + order.id + "/consumption"} className="rounded-lg border border-emerald-200 px-2.5 py-2 text-[11px] font-semibold text-emerald-700">مصرف مواد</Link>
                       <button type="button" onClick={() => editOrder(order)} className="rounded-lg border border-blue-200 px-2.5 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button>
                       <button type="button" onClick={() => deleteOrder(order.id)} className="rounded-lg border border-red-200 px-2.5 py-2 text-[11px] font-semibold text-red-600">حذف</button>
                     </div>
