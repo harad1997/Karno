@@ -18,17 +18,6 @@ type Movement = {
 
 const units = ["شاخه", "عدد", "متر", "متر مربع", "بسته", "کیلوگرم"];
 
-const commonMaterials = [
-  { name: "پروفیل UPVC سفید", unit: "شاخه" }, { name: "پروفیل UPVC مشکی", unit: "شاخه" },
-  { name: "پروفیل قاب سفید", unit: "شاخه" }, { name: "پروفیل قاب مشکی", unit: "شاخه" },
-  { name: "پروفیل میانی ثابت سفید", unit: "شاخه" }, { name: "پروفیل میانی ثابت مشکی", unit: "شاخه" },
-  { name: "پروفیل بازشو پنجره سفید", unit: "شاخه" }, { name: "پروفیل بازشو پنجره مشکی", unit: "شاخه" },
-  { name: "زهوار سفید", unit: "شاخه" }, { name: "زهوار مشکی", unit: "شاخه" },
-  { name: "شیشه دوجداره", unit: "متر مربع" }, { name: "یراق‌آلات", unit: "عدد" },
-  { name: "گالوانیزه", unit: "شاخه" }, { name: "آهن‌آلات", unit: "شاخه" },
-  { name: "پیچ و اتصالات", unit: "بسته" }, { name: "لاستیک و نوار درزگیر", unit: "متر" },
-  { name: "توری", unit: "متر مربع" },
-];
 const jalaliParts = (date: Date) => {
   const parts = new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }).formatToParts(date);
   return { year: Number(parts.find((p) => p.type === "year")?.value), month: Number(parts.find((p) => p.type === "month")?.value), day: Number(parts.find((p) => p.type === "day")?.value) };
@@ -118,8 +107,7 @@ export default function InventoryPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingReceipt, setViewingReceipt] = useState<Movement | null>(null);
   const [itemId, setItemId] = useState("");
-  const [newItemName, setNewItemName] = useState("");
-  const [unit, setUnit] = useState("شاخه");
+   const [unit, setUnit] = useState("شاخه");
   const [quantity, setQuantity] = useState("");
   const [receiptDate, setReceiptDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState("");
@@ -184,39 +172,31 @@ export default function InventoryPage() {
   const issueBalances = useMemo(() => new Map(balances.map((item) => [item.id, item.balance])), [balances]);
 
   function resetForm() {
-    setEditingId(null); setItemId(""); setNewItemName(""); setUnit("شاخه"); setQuantity(""); setReceiptDate(new Date().toISOString().slice(0, 10)); setNotes("");
+    setEditingId(null); setItemId(""); setUnit("شاخه"); setQuantity(""); setReceiptDate(new Date().toISOString().slice(0, 10)); setNotes("");
   }
 
   function editReceipt(row: Movement) {
-    setEditingId(row.id); setItemId(row.item_id); setNewItemName(""); setUnit(row.unit); setQuantity(String(row.quantity)); setReceiptDate(row.occurred_at.slice(0, 10)); setNotes(row.notes ?? ""); setShowForm(true); setError(""); setMessage("");
+    setEditingId(row.id); setItemId(row.item_id); setUnit(row.unit); setQuantity(String(row.quantity)); setReceiptDate(row.occurred_at.slice(0, 10)); setNotes(row.notes ?? ""); setShowForm(true); setError(""); setMessage("");
   }
 
   async function saveReceipt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setMessage("");
     const amount = Number(quantity.replace(/,/g, "").replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
     if (!amount || amount <= 0) { setError("مقدار ورود باید بیشتر از صفر باشد."); return; }
-    if (!editingId && !itemId && !newItemName.trim()) { setError("یک کالا انتخاب کن یا نام کالای جدید را وارد کن."); return; }
+    if (!itemId) { setError("یک کالا از فهرست مرکزی انتخاب کن."); return; }
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
     setSaving(true);
-    let selectedItemId = itemId;
-    if (!editingId && !selectedItemId) {
-      const existing = items.find((item) => item.name.trim().toLocaleLowerCase() === newItemName.trim().toLocaleLowerCase());
-      if (existing) selectedItemId = existing.id;
-      else {
-        const { data: createdItem, error: itemError } = await supabase.from("items").insert({
-          workspace_id: workspaceId, name: newItemName.trim(), item_type: "material", unit, is_active: true,
-        }).select("id").single();
-        if (itemError || !createdItem) { setError("ثبت کالای جدید انجام نشد: " + (itemError?.message ?? "خطای نامشخص")); setSaving(false); return; }
-        selectedItemId = createdItem.id;
-      }
-    }
+    const selectedItemId = itemId;
+    const selectedItem = items.find((item) => item.id === selectedItemId);
+    if (!selectedItem) { setError("کالای انتخاب‌شده در فهرست مرکزی پیدا نشد."); setSaving(false); return; }
+    const selectedUnit = selectedItem.unit;
     const payload = {
       workspace_id: workspaceId,
       item_id: editingId ? itemId : selectedItemId,
       movement_type: "receipt",
       quantity: amount,
-      unit,
+      unit: selectedUnit,
       occurred_at: new Date(receiptDate + "T12:00:00").toISOString(),
       notes: notes.trim() || null,
     };
@@ -352,27 +332,21 @@ export default function InventoryPage() {
           <h2 className="text-sm font-black">{editingId ? "ویرایش رسید ورود کالا" : "ثبت رسید ورود به انبار"}</h2>
           <form onSubmit={saveReceipt} className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold text-slate-600 sm:col-span-2">کالا یا مواد اولیه
-              <select value={itemId || (newItemName ? "preset:" + newItemName : "")} disabled={!!editingId} onChange={(e) => {
-                const value = e.target.value;
-                const selected = items.find((item) => item.id === value);
-                const preset = commonMaterials.find((material) => "preset:" + material.name === value);
-                if (selected) { setItemId(selected.id); setNewItemName(""); setUnit(selected.unit); }
-                else if (preset) { setItemId(""); setNewItemName(preset.name); setUnit(preset.unit); }
-                else { setItemId(""); setNewItemName(""); }
+              <select value={itemId} disabled={!!editingId} onChange={(e) => {
+                const selected = items.find((item) => item.id === e.target.value);
+                setItemId(selected?.id ?? "");
+                if (selected) setUnit(selected.unit);
               }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm disabled:bg-slate-100">
-                <option value="">{editingId ? "کالای رسید" : "انتخاب کالا یا مواد اولیه"}</option>
+                <option value="">{editingId ? "کالای رسید" : "انتخاب کالا از فهرست مرکزی"}</option>
                 {items.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>)}
-                {!editingId && commonMaterials.filter((material) => !items.some((item) => item.name.trim() === material.name)).map((material) => <option key={material.name} value={"preset:" + material.name}>{material.name} (پیشنهادی)</option>)}
               </select>
+              {!editingId && <Link href="/items" className="mt-2 inline-block text-[11px] font-semibold text-blue-700">کالای موردنظر در فهرست نیست؟ افزودن کالا ←</Link>}
             </label>
-            {!editingId && <label className="text-xs font-semibold text-slate-600 sm:col-span-2">اگر کالا در فهرست نیست، نام کالای جدید را وارد کن
-              <input value={newItemName} onChange={(e) => { setNewItemName(e.target.value); if (e.target.value) setItemId(""); }} placeholder="مثلاً پروفیل قاب سفید" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
-            </label>}
-            <label className="text-xs font-semibold text-slate-600">مقدار ورودی
+             <label className="text-xs font-semibold text-slate-600">مقدار ورودی
               <input required inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="مثلاً ۲۰" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
             </label>
             <label className="text-xs font-semibold text-slate-600">واحد
-              <select value={unit} onChange={(e) => setUnit(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">{units.map((value) => <option key={value}>{value}</option>)}</select>
+              <input readOnly value={unit} className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-600" />
             </label>
             <label className="text-xs font-semibold text-slate-600">تاریخ ورود
               <JalaliDatePicker value={receiptDate} onChange={setReceiptDate} />
