@@ -1,0 +1,331 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type ItemType = "product" | "material" | "service";
+type Item = {
+  id: string;
+  name: string;
+  item_type: ItemType;
+  unit: string;
+  sku: string | null;
+  description: string | null;
+  group_id: string | null;
+  is_active: boolean;
+};
+type ItemGroup = { id: string; name: string };
+
+const units = ["عدد", "متر", "متر مربع", "بسته", "شاخه", "کیلوگرم", "گرم", "لیتر", "ساعت", "دست", "جفت"];
+const typeLabels: Record<ItemType, string> = {
+  product: "کالای قابل فروش",
+  material: "مواد اولیه",
+  service: "خدمات",
+};
+
+const faNumber = (value: number) => new Intl.NumberFormat("fa-IR").format(value);
+
+export default function ItemsPage() {
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [items, setItems] = useState<Item[]>([]);
+  const [groups, setGroups] = useState<ItemGroup[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [showInactive, setShowInactive] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [itemType, setItemType] = useState<ItemType>("material");
+  const [unit, setUnit] = useState("عدد");
+  const [groupId, setGroupId] = useState("");
+  const [newGroupName, setNewGroupName] = useState("");
+  const [sku, setSku] = useState("");
+  const [description, setDescription] = useState("");
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setError("اتصال پایگاه داده تنظیم نشده است.");
+      setLoading(false);
+      return;
+    }
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) {
+      setError("برای مدیریت کالاها ابتدا وارد حساب کاربری شو.");
+      setLoading(false);
+      return;
+    }
+    const { data: memberships, error: membershipError } = await supabase
+      .from("workspace_members").select("workspace_id").eq("user_id", userData.user.id).limit(1);
+    if (membershipError || !memberships?.[0]?.workspace_id) {
+      setError("اطلاعات کارگاه دریافت نشد.");
+      setLoading(false);
+      return;
+    }
+    const currentWorkspaceId = memberships[0].workspace_id;
+    setWorkspaceId(currentWorkspaceId);
+    const [itemResult, groupResult] = await Promise.all([
+      supabase.from("items")
+        .select("id,name,item_type,unit,sku,description,group_id,is_active")
+        .eq("workspace_id", currentWorkspaceId)
+        .order("name"),
+      supabase.from("item_groups")
+        .select("id,name")
+        .eq("workspace_id", currentWorkspaceId)
+        .order("name"),
+    ]);
+    if (itemResult.error) setError("دریافت کالاها انجام نشد: " + itemResult.error.message);
+    else setItems((itemResult.data ?? []) as Item[]);
+    if (groupResult.error) setError("دریافت گروه کالاها انجام نشد: " + groupResult.error.message);
+    else setGroups((groupResult.data ?? []) as ItemGroup[]);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { void loadData(); }, [loadData]);
+
+  function resetForm() {
+    setEditingId(null);
+    setName("");
+    setItemType("material");
+    setUnit("عدد");
+    setGroupId("");
+    setNewGroupName("");
+    setSku("");
+    setDescription("");
+  }
+
+  function startEdit(item: Item) {
+    setEditingId(item.id);
+    setName(item.name);
+    setItemType(item.item_type);
+    setUnit(item.unit);
+    setGroupId(item.group_id ?? "");
+    setNewGroupName("");
+    setSku(item.sku ?? "");
+    setDescription(item.description ?? "");
+    setShowForm(true);
+    setError("");
+    setMessage("");
+  }
+
+  async function saveItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    if (!name.trim()) {
+      setError("نام کالا یا خدمت را وارد کن.");
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) {
+      setError("اطلاعات اتصال یا کارگاه در دسترس نیست.");
+      return;
+    }
+    setSaving(true);
+    let selectedGroupId = groupId || null;
+    if (newGroupName.trim()) {
+      const existing = groups.find((group) => group.name.trim().toLocaleLowerCase() === newGroupName.trim().toLocaleLowerCase());
+      if (existing) selectedGroupId = existing.id;
+      else {
+        const { data: createdGroup, error: groupError } = await supabase
+          .from("item_groups")
+          .insert({ workspace_id: workspaceId, name: newGroupName.trim() })
+          .select("id,name").single();
+        if (groupError || !createdGroup) {
+          setError("ثبت گروه جدید انجام نشد: " + (groupError?.message ?? "خطای نامشخص"));
+          setSaving(false);
+          return;
+        }
+        selectedGroupId = createdGroup.id;
+      }
+    }
+    const values = {
+      name: name.trim(),
+      item_type: itemType,
+      unit,
+      group_id: selectedGroupId,
+      sku: sku.trim() || null,
+      description: description.trim() || null,
+    };
+    const result = editingId
+      ? await supabase.from("items").update(values).eq("id", editingId).eq("workspace_id", workspaceId)
+      : await supabase.from("items").insert({ ...values, workspace_id: workspaceId, is_active: true });
+    if (result.error) {
+      setError("ذخیره اطلاعات انجام نشد: " + result.error.message);
+      setSaving(false);
+      return;
+    }
+    setMessage(editingId ? "اطلاعات کالا ویرایش شد." : "کالا با موفقیت ثبت شد.");
+    setShowForm(false);
+    resetForm();
+    await loadData();
+    setSaving(false);
+  }
+
+  async function toggleActive(item: Item) {
+    const action = item.is_active ? "غیرفعال شود" : "فعال شود";
+    if (!window.confirm("«" + item.name + "» " + action + "؟")) return;
+    setError("");
+    setMessage("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const { error: updateError } = await supabase.from("items")
+      .update({ is_active: !item.is_active })
+      .eq("id", item.id).eq("workspace_id", workspaceId);
+    if (updateError) setError("تغییر وضعیت انجام نشد: " + updateError.message);
+    else {
+      setMessage(item.is_active ? "کالا غیرفعال شد و سوابق آن حفظ شد." : "کالا دوباره فعال شد.");
+      await loadData();
+    }
+  }
+
+  const filteredItems = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    return items.filter((item) =>
+      (showInactive || item.is_active) &&
+      (typeFilter === "all" || item.item_type === typeFilter) &&
+      (!term || [item.name, item.sku ?? "", item.description ?? "", groups.find((g) => g.id === item.group_id)?.name ?? ""]
+        .some((value) => value.toLocaleLowerCase().includes(term)))
+    );
+  }, [items, groups, search, typeFilter, showInactive]);
+
+  const activeCount = items.filter((item) => item.is_active).length;
+
+  return (
+    <main className="mx-auto w-full max-w-6xl px-3 py-5 sm:px-6 sm:py-7">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-black text-[#173452]">کالاها و خدمات</h1>
+          <p className="mt-1 text-xs text-slate-500">فهرست مرکزی کالاها، مواد اولیه و خدمات کارگاه</p>
+        </div>
+        <button type="button" onClick={() => { resetForm(); setShowForm(true); setError(""); setMessage(""); }}
+          className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white shadow-sm">
+          + ثبت کالای جدید
+        </button>
+      </div>
+
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="text-[11px] text-slate-500">کل اقلام فعال</div>
+          <div className="mt-1 text-xl font-black text-[#173452]">{faNumber(activeCount)}</div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="text-[11px] text-slate-500">گروه‌های کالا</div>
+          <div className="mt-1 text-xl font-black text-[#173452]">{faNumber(groups.length)}</div>
+        </div>
+        <div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-1">
+          <div className="text-[11px] text-slate-500">نتایج نمایش داده‌شده</div>
+          <div className="mt-1 text-xl font-black text-[#173452]">{faNumber(filteredItems.length)}</div>
+        </div>
+      </div>
+
+      {error && <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</div>}
+      {message && <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-700">{message}</div>}
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="grid gap-3 sm:grid-cols-[1fr_190px_auto]">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جست‌وجوی نام، کد یا گروه کالا..."
+            className="w-full rounded-xl border border-slate-200 px-3 py-3 text-xs outline-none focus:border-blue-500" />
+          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs">
+            <option value="all">همه نوع‌ها</option>
+            <option value="product">کالاهای قابل فروش</option>
+            <option value="material">مواد اولیه</option>
+            <option value="service">خدمات</option>
+          </select>
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+            نمایش اقلام غیرفعال
+          </label>
+        </div>
+
+        {loading ? <p className="py-12 text-center text-xs text-slate-400">در حال دریافت فهرست کالاها...</p>
+          : filteredItems.length === 0 ? <div className="py-12 text-center text-xs text-slate-400">موردی برای نمایش وجود ندارد. اولین کالا یا خدمت را ثبت کن.</div>
+          : <div className="mt-4 divide-y divide-slate-100">
+            {filteredItems.map((item) => (
+              <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-bold text-[#173452]">{item.name}</h2>
+                    {!item.is_active && <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] text-slate-500">غیرفعال</span>}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                    <span>{typeLabels[item.item_type]}</span>
+                    <span>واحد: {item.unit}</span>
+                    <span>گروه: {groups.find((g) => g.id === item.group_id)?.name ?? "بدون گروه"}</span>
+                    {item.sku && <span>کد: {item.sku}</span>}
+                  </div>
+                  {item.description && <p className="mt-2 text-xs text-slate-400">{item.description}</p>}
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => startEdit(item)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button>
+                  <button type="button" onClick={() => void toggleActive(item)}
+                    className={"rounded-lg border px-3 py-2 text-[11px] font-semibold " + (item.is_active ? "border-red-200 text-red-600" : "border-emerald-200 text-emerald-700")}>
+                    {item.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>}
+      </section>
+
+      {showForm && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-3">
+        <section role="dialog" aria-modal="true" className="my-auto w-full max-w-xl rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-black text-[#173452]">{editingId ? "ویرایش کالا یا خدمت" : "ثبت کالای جدید"}</h2>
+              <p className="mt-1 text-[11px] text-slate-400">اطلاعات پایه قلم را وارد کن.</p>
+            </div>
+            <button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="rounded-lg px-2 py-1 text-slate-500">✕</button>
+          </div>
+          <form onSubmit={saveItem} className="mt-5 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-slate-600 sm:col-span-2">نام کالا یا خدمت
+              <input required autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="مثلاً پروفیل قاب UPVC سفید"
+                className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">نوع قلم
+              <select value={itemType} onChange={(e) => setItemType(e.target.value as ItemType)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                <option value="material">مواد اولیه</option>
+                <option value="product">کالای قابل فروش</option>
+                <option value="service">خدمات</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">واحد اندازه‌گیری
+              <select value={unit} onChange={(e) => setUnit(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                {units.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">گروه کالا
+              <select value={groupId} onChange={(e) => { setGroupId(e.target.value); setNewGroupName(""); }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                <option value="">بدون گروه</option>
+                {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">افزودن گروه جدید (اختیاری)
+              <input value={newGroupName} onChange={(e) => { setNewGroupName(e.target.value); if (e.target.value) setGroupId(""); }}
+                placeholder="مثلاً پروفیل UPVC" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">کد کالا (اختیاری)
+              <input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="کد یا شناسه داخلی" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600 sm:col-span-2">توضیحات (اختیاری)
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="توضیحات تکمیلی..."
+                className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" />
+            </label>
+            {error && <p className="text-xs text-red-600 sm:col-span-2">{error}</p>}
+            <div className="flex flex-wrap gap-2 pt-2 sm:col-span-2">
+              <button disabled={saving} type="submit" className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving ? "در حال ذخیره..." : "ذخیره اطلاعات"}</button>
+              <button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-600">انصراف</button>
+            </div>
+          </form>
+        </section>
+      </div>}
+    </main>
+  );
+}
