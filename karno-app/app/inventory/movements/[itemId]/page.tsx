@@ -48,6 +48,10 @@ export default function ItemMovementHistoryPage() {
   const [movements, setMovements] = useState<Movement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState<Movement | null>(null);
+  const [editQuantity, setEditQuantity] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
@@ -80,6 +84,35 @@ export default function ItemMovementHistoryPage() {
     return result;
   }, { incoming: 0, outgoing: 0 }), [movements]);
   const balance = totals.incoming - totals.outgoing;
+
+  async function saveEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    const amount = Number(editQuantity.replace(/,/g, "").replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+    if (!Number.isFinite(amount) || amount <= 0) { setError("مقدار باید بیشتر از صفر باشد."); return; }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) return;
+    if (editing.movement_type === "receipt" && editing.order_id) {
+      const [{ data: lines, error: linesError }, { data: other, error: otherError }] = await Promise.all([
+        supabase.from("order_lines").select("quantity").eq("order_id", editing.order_id).eq("item_id", editing.item_id),
+        supabase.from("stock_movements").select("quantity").eq("workspace_id", workspaceId).eq("order_id", editing.order_id).eq("item_id", editing.item_id).eq("movement_type", "receipt").neq("id", editing.id),
+      ]);
+      if (linesError || otherError) { setError("بررسی مانده سفارش خرید انجام نشد."); return; }
+      const ordered = (lines ?? []).reduce((sum, row) => sum + Number(row.quantity), 0);
+      const received = (other ?? []).reduce((sum, row) => sum + Number(row.quantity), 0);
+      const remaining = Math.max(0, ordered - received);
+      if (amount > remaining) { setError("مقدار از مانده سفارش خرید بیشتر است. حداکثر مقدار مجاز: " + numberFa(remaining)); return; }
+    }
+    const marker = editing.movement_type === "adjustment" ? ((editing.notes ?? "").startsWith("__karno_count_increase__") ? "__karno_count_increase__" : (editing.notes ?? "").startsWith("__karno_count_decrease__") ? "__karno_count_decrease__" : "") : "";
+    const cleanNotes = editNotes.trim();
+    const notes = marker ? marker + (cleanNotes ? " " + cleanNotes : "") : cleanNotes || null;
+    setSaving(true);
+    const { error: updateError } = await supabase.from("stock_movements").update({ quantity: amount, notes }).eq("id", editing.id).eq("workspace_id", workspaceId);
+    if (updateError) { setError("ویرایش گردش کالا انجام نشد: " + updateError.message); setSaving(false); return; }
+    setEditing(null);
+    await loadHistory();
+    setSaving(false);
+  }
 
   async function deleteMovement(row: Movement) {
     const info = movementInfo(row);
@@ -127,7 +160,7 @@ export default function ItemMovementHistoryPage() {
                   <span className={"absolute right-2.5 top-5 flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-white " + (info.positive ? "bg-emerald-500" : info.negative ? "bg-amber-500" : "bg-slate-400")} />
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1"><h3 className="text-sm font-black text-[#173452]">{info.title}</h3><p className="mt-1 text-[11px] text-slate-400">{dateFa(row.occurred_at)} <span className="mx-1">·</span> ساعت {timeFa(row.occurred_at)}</p>{info.note && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs leading-6 text-slate-600">{info.note}</p>}</div>
-                    <div className="flex items-center gap-2"><strong className={"rounded-xl px-3 py-2 text-sm font-black " + (info.positive ? "bg-emerald-50 text-emerald-700" : info.negative ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-700")}>{info.positive ? "+" : info.negative ? "−" : ""}{numberFa(Number(row.quantity))} {row.unit}</strong><button type="button" onClick={() => deleteMovement(row)} className="rounded-lg border border-red-100 px-2.5 py-2 text-[10px] font-semibold text-red-600 hover:bg-red-50">حذف</button></div>
+                    <div className="flex items-center gap-2"><strong className={"rounded-xl px-3 py-2 text-sm font-black " + (info.positive ? "bg-emerald-50 text-emerald-700" : info.negative ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-700")}>{info.positive ? "+" : info.negative ? "−" : ""}{numberFa(Number(row.quantity))} {row.unit}</strong><button type="button" onClick={() => { setEditing(row); setEditQuantity(String(row.quantity)); setEditNotes(info.note); setError(""); }} className="rounded-lg border border-blue-100 px-2.5 py-2 text-[10px] font-semibold text-blue-700 hover:bg-blue-50">ویرایش</button><button type="button" onClick={() => deleteMovement(row)} className="rounded-lg border border-red-100 px-2.5 py-2 text-[10px] font-semibold text-red-600 hover:bg-red-50">حذف</button></div>
                   </div>
                 </article>;
               })}
@@ -135,6 +168,18 @@ export default function ItemMovementHistoryPage() {
           </div>}
         </section>
       </>}
+      {editing && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-3">
+        <section role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+          <div className="flex items-center justify-between gap-3"><h2 className="text-base font-black text-[#173452]">ویرایش سابقه گردش</h2><button type="button" onClick={() => setEditing(null)} className="rounded-lg px-2 py-1 text-slate-500">✕</button></div>
+          <p className="mt-2 text-xs text-slate-500">{movementInfo(editing).title} · {dateFa(editing.occurred_at)}، ساعت {timeFa(editing.occurred_at)}</p>
+          <form onSubmit={saveEdit} className="mt-4 space-y-3">
+            <label className="block text-xs font-semibold text-slate-600">مقدار ({editing.unit})<input required inputMode="decimal" value={editQuantity} onChange={e => setEditQuantity(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+            <label className="block text-xs font-semibold text-slate-600">توضیحات<input value={editNotes} onChange={e => setEditNotes(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+            <p className="text-[11px] text-slate-400">تاریخ و ساعت این سابقه بدون تغییر باقی می‌ماند.</p>
+            <div className="flex gap-2"><button disabled={saving} type="submit" className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving ? "در حال ذخیره..." : "ذخیره تغییرات"}</button><button type="button" onClick={() => setEditing(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-600">انصراف</button></div>
+          </form>
+        </section>
+      </div>}
     </div>
   </main>;
 }
