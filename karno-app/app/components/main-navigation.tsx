@@ -11,6 +11,7 @@ const sections = [
   { title: "خرید", href: "/purchases", icon: "＋" },
   { title: "انبار", href: "/inventory", icon: "▦" },
   { title: "مالی و حسابداری", href: "/finance", icon: "ت" },
+  { title: "هزینه‌های کارگاه", href: "/expenses", icon: "−" },
   { title: "کالاها و خدمات", href: "/items", icon: "◇" },
   { title: "گزارش‌ها", href: "/reports", icon: "▥" },
   { title: "تنظیمات", href: "/account", icon: "⚙" },
