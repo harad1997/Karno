@@ -6,8 +6,10 @@ import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Supplier = { id: string; name: string; phone: string | null };
+type Item = { id: string; name: string; unit: string };
 type PurchaseLine = {
   key: number;
+  itemId: string;
   description: string;
   quantity: string;
   unit: string;
@@ -28,7 +30,7 @@ type Purchase = {
   supplier_name?: string;
 };
 
-const productOptions = ["پروفیل UPVC سفید", "پروفیل UPVC مشکی", "پروفیل قاب سفید", "پروفیل قاب مشکی", "پروفیل میانی ثابت سفید", "پروفیل میانی ثابت مشکی", "پروفیل بازشو پنجره سفید", "پروفیل بازشو پنجره مشکی", "زهوار سفید", "زهوار مشکی", "یراق‌آلات", "شیشه", "گالوانیزه", "آهن‌آلات", "اتصالات", "لوازم مصرفی", "درب ضد سرقت"];
+ 
 const statusLabels: Record<string, string> = {
   draft: "پیش‌نویس",
   pending: "در انتظار تأیید",
@@ -163,6 +165,7 @@ const solarDate = (value: string) => {
 export default function PurchasesPage() {
   const [workspaceId, setWorkspaceId] = useState("");
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -173,7 +176,7 @@ export default function PurchasesPage() {
   const [purchaseDateText, setPurchaseDateText] = useState(jalaliInput(new Date().toISOString().slice(0, 10)));
   const [dueDateText, setDueDateText] = useState("");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<PurchaseLine[]>([{ key: 1, description: "پروفیل UPVC", quantity: "1", unit: "شاخه", width: "", height: "", unitPrice: "" }]);
+  const [lines, setLines] = useState<PurchaseLine[]>([{ key: 1, itemId: "", description: "", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
   const [nextKey, setNextKey] = useState(2);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -214,9 +217,10 @@ export default function PurchasesPage() {
     }
     setWorkspaceId(currentWorkspaceId);
 
-    const [supplierResult, purchaseResult] = await Promise.all([
+    const [supplierResult, purchaseResult, itemResult] = await Promise.all([
       supabase.from("contacts").select("id, name, phone").eq("workspace_id", currentWorkspaceId).eq("is_supplier", true).order("name"),
       supabase.from("orders").select("id, order_number, order_date, due_date, status, production_stage, total, notes, contact_id").eq("workspace_id", currentWorkspaceId).eq("order_type", "purchase").order("created_at", { ascending: false }),
+      supabase.from("items").select("id,name,unit").eq("workspace_id", currentWorkspaceId).eq("is_active", true).order("name"),
     ]);
     if (supplierResult.error) {
       setError("دریافت فهرست فروشندگان انجام نشد: " + supplierResult.error.message);
@@ -228,6 +232,12 @@ export default function PurchasesPage() {
       setLoading(false);
       return;
     }
+    if (itemResult.error) {
+      setError("دریافت فهرست مرکزی کالاها انجام نشد: " + itemResult.error.message);
+      setLoading(false);
+      return;
+    }
+    setItems((itemResult.data ?? []) as Item[]);
     const supplierList = (supplierResult.data ?? []) as Supplier[];
     setSuppliers(supplierList);
     const supplierNames = new Map(supplierList.map((supplier) => [supplier.id, supplier.name]));
@@ -259,7 +269,7 @@ export default function PurchasesPage() {
   }
 
   function addLine() {
-    setLines((current) => [{ key: nextKey, description: "", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }, ...current]);
+    setLines((current) => [{ key: nextKey, itemId: "", description: "", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }, ...current]);
     setNextKey((value) => value + 1);
   }
 
@@ -302,7 +312,7 @@ export default function PurchasesPage() {
     if (!supabase) return;
     setError(""); setMessage("");
     const { data: savedLines, error: linesError } = await supabase.from("order_lines")
-      .select("description, quantity, unit, width_mm, height_mm, unit_price")
+      .select("item_id, description, quantity, unit, width_mm, height_mm, unit_price")
       .eq("order_id", order.id).order("created_at", { ascending: true });
     if (linesError) { setError("دریافت اقلام خرید برای ویرایش انجام نشد: " + linesError.message); return; }
     setEditingPurchaseId(order.id);
@@ -313,7 +323,7 @@ export default function PurchasesPage() {
     setDueDateText(order.due_date ? jalaliInput(order.due_date) : "");
     setNotes(order.notes ?? "");
     setLines((savedLines ?? []).map((line, index) => ({
-      key: index + 1, description: line.description, quantity: String(line.quantity), unit: line.unit,
+      key: index + 1, itemId: line.item_id ?? "", description: line.description, quantity: String(line.quantity), unit: line.unit,
       width: line.width_mm == null ? "" : String(line.width_mm),
       height: line.height_mm == null ? "" : String(line.height_mm),
       unitPrice: String(line.unit_price),
@@ -352,7 +362,7 @@ export default function PurchasesPage() {
     const selectedDueDate = dueDateText.trim() ? jalaliToIso(dueDateText) : null;
     if (!selectedPurchaseDate) { setError("تاریخ سفارش خرید را به‌صورت شمسی و با قالب سال/ماه/روز وارد کن."); return; }
     if (dueDateText.trim() && !selectedDueDate) { setError("تاریخ تحویل از فروشنده معتبر نیست؛ آن را به‌صورت شمسی و با قالب سال/ماه/روز وارد کن."); return; }
-    if (!lines.length || lines.some((line) => !line.description.trim() || !(numberValue(line.quantity) > 0) || !(numberValue(line.unitPrice) >= 0))) {
+    if (!lines.length || lines.some((line) => !line.itemId || !line.description.trim() || !(numberValue(line.quantity) > 0) || !(numberValue(line.unitPrice) >= 0))) {
       setError("شرح کالا، تعداد معتبر و قیمت واحد را برای همه ردیف‌ها وارد کن.");
       return;
     }
@@ -369,6 +379,7 @@ export default function PurchasesPage() {
       const quantity = numberValue(line.quantity);
       const unitPrice = numberValue(line.unitPrice);
       return {
+        item_id: line.itemId || null,
         description: line.description.trim(),
         quantity,
         unit: line.unit,
@@ -432,7 +443,7 @@ export default function PurchasesPage() {
     setDueDate("");
     setDueDateText("");
     setNotes("");
-    setLines([{ key: 1, description: "پروفیل UPVC", quantity: "1", unit: "شاخه", width: "", height: "", unitPrice: "" }]);
+    setLines([{ key: 1, itemId: "", description: "", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
     setNextKey(2);
     setShowForm(false);
     setMessage(editingPurchaseId ? "تغییرات سفارش خرید ذخیره شد." : "سفارش " + purchaseNumber + " با موفقیت ثبت شد.");
@@ -481,7 +492,7 @@ export default function PurchasesPage() {
 
               <div>
                 <div className="mb-3 flex items-center justify-between">
-                  <h3 className="text-sm font-black">اقلام خرید</h3>
+                  <div><h3 className="text-sm font-black">اقلام خرید</h3><Link href="/items" className="mt-1 inline-block text-[11px] font-semibold text-blue-700">افزودن یا مدیریت کالاها در فهرست مرکزی ←</Link></div>
                   <button type="button" onClick={addLine} className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-bold text-[#2871ca]">+ افزودن ردیف</button>
                 </div>
                 <div className="space-y-3">
@@ -493,15 +504,15 @@ export default function PurchasesPage() {
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <label className="text-xs font-semibold text-slate-600 sm:col-span-2 lg:col-span-1">
-                          شرح کالا یا مواد اولیه
-                          <div className="relative mt-2">
-                            <select value={line.description} onChange={(event) => updateLine(line.key, "description", event.target.value)}
-                              className="w-full appearance-none rounded-xl border border-slate-200 bg-gradient-to-l from-white to-slate-50 px-4 py-3.5 pl-11 text-sm font-bold text-[#173452] shadow-sm outline-none transition hover:border-blue-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100">
-                              <option value="">انتخاب کالا یا خدمت...</option>
-                              {productOptions.map((option, optionIndex) => <option key={option} value={option}>{String(optionIndex + 1).padStart(2, "۰")}  ·  {option}</option>)}
-                            </select>
-                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 rounded-lg bg-blue-50 px-2 py-1 text-sm text-blue-700">⌄</span>
-                          </div>
+                          کالا از فهرست مرکزی
+                          <select required value={line.itemId} onChange={(event) => {
+                            const selected = items.find((item) => item.id === event.target.value);
+                            setLines((current) => current.map((row) => row.key === line.key ? { ...row, itemId: selected?.id ?? "", description: selected?.name ?? "", unit: selected?.unit ?? row.unit } : row));
+                          }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3.5 text-sm font-bold text-[#173452] shadow-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100">
+                            <option value="">انتخاب کالا...</option>
+                            {items.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.unit}</option>)}
+                          </select>
+                          {items.length === 0 && <span className="mt-1 block text-[11px] text-amber-600">ابتدا کالاها را در بخش کالاها و خدمات ثبت کن.</span>}
                         </label>
                         <label className="text-xs font-semibold text-slate-600">
                           تعداد
