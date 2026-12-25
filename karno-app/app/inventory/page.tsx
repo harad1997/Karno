@@ -189,6 +189,21 @@ export default function InventoryPage() {
     if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
     setSaving(true);
     const selectedItemId = itemId;
+    if (editingId) {
+      const { data: currentReceipt, error: currentReceiptError } = await supabase.from("stock_movements").select("order_id, item_id").eq("id", editingId).eq("workspace_id", workspaceId).maybeSingle();
+      if (currentReceiptError || !currentReceipt) { setError("اطلاعات رسید برای ویرایش پیدا نشد."); setSaving(false); return; }
+      if (currentReceipt.order_id && currentReceipt.item_id !== selectedItemId) { setError("کالای این رسید به سفارش خرید متصل است و قابل تغییر نیست."); setSaving(false); return; }
+      if (currentReceipt.order_id) {
+        const [{ data: orderLines, error: linesError }, { data: otherReceipts, error: receiptsError }] = await Promise.all([
+          supabase.from("order_lines").select("quantity").eq("order_id", currentReceipt.order_id).eq("item_id", currentReceipt.item_id),
+          supabase.from("stock_movements").select("quantity").eq("workspace_id", workspaceId).eq("order_id", currentReceipt.order_id).eq("item_id", currentReceipt.item_id).eq("movement_type", "receipt").neq("id", editingId),
+        ]);
+        if (linesError || receiptsError) { setError("بررسی مانده سفارش خرید انجام نشد."); setSaving(false); return; }
+        const ordered = (orderLines ?? []).reduce((sum, row) => sum + Number(row.quantity), 0);
+        const received = (otherReceipts ?? []).reduce((sum, row) => sum + Number(row.quantity), 0);
+        if (amount > Math.max(0, ordered - received)) { setError("مقدار رسید از مانده سفارش خرید بیشتر است. حداکثر مقدار مجاز: " + faNumber(Math.max(0, ordered - received))); setSaving(false); return; }
+      }
+    }
     const selectedItem = items.find((item) => item.id === selectedItemId);
     if (!selectedItem && !editingId) { setError("کالای انتخاب‌شده در فهرست مرکزی پیدا نشد."); setSaving(false); return; }
     const selectedUnit = selectedItem?.unit ?? unit;
@@ -297,11 +312,18 @@ export default function InventoryPage() {
   }
 
   async function deleteReceipt(id: string) {
-    if (!window.confirm("این رسید ورود از انبار حذف شود؟")) return;
     const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) return;
+    const { data: receipt, error: receiptError } = await supabase.from("stock_movements").select("order_id").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+    if (receiptError || !receipt) { setError("رسید موردنظر پیدا نشد."); return; }
+    const linked = Boolean(receipt.order_id);
+    const warning = linked
+      ? "این رسید به یک سفارش خرید متصل است. با حذف آن، موجودی انبار و مقدار تحویل‌شده همان سفارش هر دو کاهش می‌یابند. حذف شود؟"
+      : "این رسید ورود از انبار حذف شود؟ موجودی کالا دوباره محاسبه خواهد شد.";
+    if (!window.confirm(warning)) return;
     const { error: deleteError } = await supabase.from("stock_movements").delete().eq("id", id).eq("workspace_id", workspaceId);
     if (deleteError) { setError("حذف رسید انجام نشد: " + deleteError.message); return; }
-    setMessage("رسید انبار حذف شد."); await loadData();
+    setMessage(linked ? "رسید حذف شد؛ موجودی انبار و مقدار تحویل‌شده سفارش خرید به‌روزرسانی شد." : "رسید انبار حذف شد و موجودی دوباره محاسبه شد.");
+    await loadData();
   }
 
   return (
