@@ -1,0 +1,200 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type Contact = { id: string; name: string; phone: string | null; is_customer: boolean; is_supplier: boolean };
+type Order = { id: string; order_number: string; order_type: "sale" | "purchase"; total: number; contact_id: string | null; order_date: string };
+type Payment = {
+  id: string; contact_id: string | null; order_id: string | null; direction: "received" | "paid";
+  amount: number; payment_method: "cash" | "bank_transfer" | "card" | "cheque" | "other";
+  paid_at: string; tracking_number: string | null; cheque_sayad_number: string | null;
+  bank_name: string | null; notes: string | null;
+};
+const banks = ["بانک ملی", "بانک سپه", "بانک ملت", "بانک تجارت", "بانک صادرات", "بانک رفاه", "بانک کشاورزی", "بانک مسکن", "پست بانک", "بانک پارسیان", "بانک پاسارگاد", "بانک سامان", "بانک اقتصاد نوین", "بانک شهر", "بانک دی", "بانک گردشگری", "بانک ایران زمین", "بانک کارآفرین", "بانک سینا", "بانک سرمایه", "بانک خاورمیانه", "بانک قرض‌الحسنه مهر ایران", "بانک قرض‌الحسنه رسالت"];
+const methods = [{ value: "cash", label: "نقدی" }, { value: "bank_transfer", label: "واریز بانکی" }, { value: "card", label: "کارت‌خوان" }, { value: "cheque", label: "چک" }, { value: "other", label: "سایر" }];
+const parseNumber = (value: string) => Number(value.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[٬,]/g, "").trim());
+const money = (value: number) => new Intl.NumberFormat("fa-IR").format(Math.round(value || 0));
+const jalaliParts = (date: Date) => {
+  const parts = new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }).formatToParts(date);
+  return { year: Number(parts.find(p => p.type === "year")?.value), month: Number(parts.find(p => p.type === "month")?.value), day: Number(parts.find(p => p.type === "day")?.value) };
+};
+const jalaliInput = (iso: string) => {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  const p = jalaliParts(new Date(Date.UTC(y, m - 1, d)));
+  return [p.year, p.month, p.day].map(n => String(n).padStart(2, "0")).join("/");
+};
+const jalaliToIso = (value: string) => {
+  const normalized = value.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).trim();
+  const match = normalized.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})$/);
+  if (!match) return null;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  let start: Date | null = null;
+  for (let offset = 18; offset <= 23; offset++) {
+    const candidate = new Date(Date.UTC(year + 621, 2, offset));
+    const p = jalaliParts(candidate);
+    if (p.year === year && p.month === 1 && p.day === 1) { start = candidate; break; }
+  }
+  if (!start) return null;
+  const nextYear = jalaliParts(new Date(Date.UTC(year + 622, 2, 20))).year;
+  const monthDays = month <= 6 ? 31 : month <= 11 ? 30 : (nextYear === year + 1 ? 29 : 30);
+  if (day > monthDays) return null;
+  const result = new Date(start.getTime() + ((month - 1) * 30 + Math.min(month - 1, 6) + day - 1) * 86400000);
+  const check = jalaliParts(result);
+  return check.year === year && check.month === month && check.day === day ? result.toISOString().slice(0, 10) : null;
+};
+const jalaliMonths = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
+function JalaliDatePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const selected = value ? jalaliParts(new Date(value + "T00:00:00Z")) : jalaliParts(new Date());
+  const [open, setOpen] = useState(false);
+  const [year, setYear] = useState(selected.year);
+  const [month, setMonth] = useState(selected.month);
+  useEffect(() => { if (!open) { setYear(selected.year); setMonth(selected.month); } }, [value, open, selected.year, selected.month]);
+  const first = jalaliToIso(year + "/" + month + "/1");
+  const firstDate = first ? new Date(first + "T00:00:00Z") : new Date();
+  const offset = (firstDate.getUTCDay() + 1) % 7;
+  const next = jalaliToIso(month === 12 ? (year + 1) + "/1/1" : year + "/" + (month + 1) + "/1");
+  const days = next ? Math.round((new Date(next + "T00:00:00Z").getTime() - firstDate.getTime()) / 86400000) : 30;
+  const cells = Array.from({ length: offset + days }, (_, i) => i < offset ? null : new Date(firstDate.getTime() + (i - offset) * 86400000));
+  const move = (step: number) => { const total = year * 12 + month - 1 + step; setYear(Math.floor(total / 12)); setMonth(total % 12 + 1); };
+  return <div className="relative mt-2">
+    <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"><span className="flex-1 text-center text-sm font-bold text-[#173452]" dir="ltr">{value ? jalaliInput(value) : "انتخاب تاریخ"}</span><button type="button" onClick={() => setOpen(v => !v)} className="rounded-lg bg-blue-50 p-1.5 text-blue-700">🗓️</button></div>
+    {open && <div className="absolute right-0 top-full z-50 mt-2 w-[min(19rem,calc(100vw-2.5rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
+      <div className="mb-3 flex items-center justify-between"><button type="button" onClick={() => move(-1)} className="rounded-lg border px-3 py-1">‹</button><b className="text-sm">{jalaliMonths[month - 1]} {year.toLocaleString("fa-IR")}</b><button type="button" onClick={() => move(1)} className="rounded-lg border px-3 py-1">›</button></div>
+      <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-slate-400">{["ش","ی","د","س","چ","پ","ج"].map(d => <span key={d}>{d}</span>)}</div>
+      <div className="mt-2 grid grid-cols-7 gap-1 text-center">{cells.map((date, i) => date ? <button key={i} type="button" onClick={() => { onChange(date.toISOString().slice(0,10)); setOpen(false); }} className={"rounded-lg py-2 text-xs " + (value === date.toISOString().slice(0,10) ? "bg-[#2871ca] text-white" : "hover:bg-blue-50")}>{jalaliParts(date).day.toLocaleString("fa-IR")}</button> : <span key={i}/>)}</div>
+      <div className="mt-3 flex justify-between border-t pt-2"><button type="button" onClick={() => { onChange(new Date().toISOString().slice(0,10)); setOpen(false); }} className="text-xs text-blue-700">امروز</button><button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500">بستن</button></div>
+    </div>}
+  </div>;
+}
+const solarDate = (iso: string) => iso ? new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso.slice(0,10) + "T12:00:00")) : "—";
+
+export default function FinancePage() {
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<Payment | null>(null);
+  const [viewing, setViewing] = useState<Payment | null>(null);
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [direction, setDirection] = useState<"received" | "paid">("received");
+  const [contactId, setContactId] = useState("");
+  const [orderId, setOrderId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<Payment["payment_method"]>("bank_transfer");
+  const [paidAt, setPaidAt] = useState(new Date().toISOString().slice(0,10));
+  const [bank, setBank] = useState("");
+  const [tracking, setTracking] = useState("");
+  const [sayad, setSayad] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const loadData = useCallback(async () => {
+    setLoading(true); setError("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) { setError("اتصال پایگاه داده تنظیم نشده است."); setLoading(false); return; }
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) { setError("برای مشاهده امور مالی ابتدا وارد حساب کاربری شو."); setLoading(false); return; }
+    const { data: memberships, error: memberError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", userData.user.id).limit(1);
+    if (memberError || !memberships?.[0]?.workspace_id) { setError("اطلاعات کارگاه دریافت نشد: " + (memberError?.message ?? "کارگاهی برای این حساب پیدا نشد.")); setLoading(false); return; }
+    const currentWorkspace = memberships[0].workspace_id; setWorkspaceId(currentWorkspace);
+    const [contactResult, orderResult, paymentResult] = await Promise.all([
+      supabase.from("contacts").select("id,name,phone,is_customer,is_supplier").eq("workspace_id", currentWorkspace).order("name"),
+      supabase.from("orders").select("id,order_number,order_type,total,contact_id,order_date").eq("workspace_id", currentWorkspace).order("order_date", { ascending: false }),
+      supabase.from("payments").select("*").eq("workspace_id", currentWorkspace).order("paid_at", { ascending: false }),
+    ]);
+    if (contactResult.error || orderResult.error || paymentResult.error) { setError("دریافت اطلاعات مالی انجام نشد: " + (contactResult.error?.message || orderResult.error?.message || paymentResult.error?.message)); setLoading(false); return; }
+    setContacts((contactResult.data ?? []) as Contact[]); setOrders((orderResult.data ?? []) as Order[]); setPayments((paymentResult.data ?? []) as Payment[]); setLoading(false);
+  }, []);
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const contactMap = useMemo(() => new Map(contacts.map(c => [c.id, c])), [contacts]);
+  const orderMap = useMemo(() => new Map(orders.map(o => [o.id, o])), [orders]);
+  const eligibleContacts = useMemo(() => contacts.filter(c => direction === "received" ? c.is_customer : c.is_supplier), [contacts, direction]);
+  const eligibleOrders = useMemo(() => orders.filter(o => o.contact_id === contactId && o.order_type === (direction === "received" ? "sale" : "purchase")), [orders, contactId, direction]);
+  const salesTotal = orders.filter(o => o.order_type === "sale").reduce((s,o) => s + Number(o.total), 0);
+  const purchaseTotal = orders.filter(o => o.order_type === "purchase").reduce((s,o) => s + Number(o.total), 0);
+  const receivedTotal = payments.filter(p => p.direction === "received").reduce((s,p) => s + Number(p.amount), 0);
+  const paidTotal = payments.filter(p => p.direction === "paid").reduce((s,p) => s + Number(p.amount), 0);
+  const customerBalances = contacts.filter(c => c.is_customer).map(c => ({ ...c, balance: orders.filter(o => o.order_type === "sale" && o.contact_id === c.id).reduce((s,o) => s + Number(o.total), 0) - payments.filter(p => p.direction === "received" && p.contact_id === c.id).reduce((s,p) => s + Number(p.amount), 0) })).filter(c => c.balance !== 0);
+  const supplierBalances = contacts.filter(c => c.is_supplier).map(c => ({ ...c, balance: orders.filter(o => o.order_type === "purchase" && o.contact_id === c.id).reduce((s,o) => s + Number(o.total), 0) - payments.filter(p => p.direction === "paid" && p.contact_id === c.id).reduce((s,p) => s + Number(p.amount), 0) })).filter(c => c.balance !== 0);
+  const filteredPayments = payments.filter(p => {
+    if (filter !== "all" && p.direction !== filter) return false;
+    const c = p.contact_id ? contactMap.get(p.contact_id) : null;
+    const o = p.order_id ? orderMap.get(p.order_id) : null;
+    const term = search.trim().toLocaleLowerCase();
+    return !term || [c?.name ?? "", c?.phone ?? "", o?.order_number ?? "", p.tracking_number ?? "", p.cheque_sayad_number ?? "", p.notes ?? ""].some(v => v.toLocaleLowerCase().includes(term));
+  });
+
+  function resetForm() {
+    setEditing(null); setDirection("received"); setContactId(""); setOrderId(""); setAmount(""); setMethod("bank_transfer"); setPaidAt(new Date().toISOString().slice(0,10)); setBank(""); setTracking(""); setSayad(""); setNotes("");
+  }
+  function startEdit(payment: Payment) {
+    setEditing(payment); setDirection(payment.direction); setContactId(payment.contact_id ?? ""); setOrderId(payment.order_id ?? ""); setAmount(String(payment.amount)); setMethod(payment.payment_method); setPaidAt(payment.paid_at.slice(0,10)); setBank(payment.bank_name ?? ""); setTracking(payment.tracking_number ?? ""); setSayad(payment.cheque_sayad_number ?? ""); setNotes(payment.notes ?? ""); setShowForm(true); setViewing(null); setError(""); setMessage("");
+  }
+  async function savePayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(""); setMessage("");
+    const value = parseNumber(amount);
+    if (!contactId) { setError("مشتری یا فروشنده را انتخاب کن."); return; }
+    if (!Number.isFinite(value) || value <= 0) { setError("مبلغ باید بیشتر از صفر باشد."); return; }
+    if (!paidAt) { setError("تاریخ پرداخت را انتخاب کن."); return; }
+    if (method === "cheque" && !sayad.trim()) { setError("شماره صیاد چک را وارد کن."); return; }
+    const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
+    const payload = { workspace_id: workspaceId, contact_id: contactId, order_id: orderId || null, direction, amount: value, payment_method: method, paid_at: new Date(paidAt + "T12:00:00").toISOString(), bank_name: bank || null, tracking_number: tracking.trim() || null, cheque_sayad_number: method === "cheque" ? sayad.trim() : null, notes: notes.trim() || null };
+    setSaving(true);
+    const result = editing ? await supabase.from("payments").update(payload).eq("id", editing.id).eq("workspace_id", workspaceId) : await supabase.from("payments").insert(payload);
+    if (result.error) { setError("ثبت اطلاعات مالی انجام نشد: " + result.error.message); setSaving(false); return; }
+    setMessage(editing ? "تراکنش مالی ویرایش شد." : "تراکنش مالی ثبت شد."); setShowForm(false); resetForm(); await loadData(); setSaving(false);
+  }
+  async function deletePayment(payment: Payment) {
+    if (!window.confirm("این تراکنش مالی حذف شود؟ مانده حساب دوباره محاسبه خواهد شد.")) return;
+    const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) return;
+    const { error: deleteError } = await supabase.from("payments").delete().eq("id", payment.id).eq("workspace_id", workspaceId);
+    if (deleteError) { setError("حذف تراکنش انجام نشد: " + deleteError.message); return; }
+    setMessage("تراکنش حذف شد و مانده حساب دوباره محاسبه شد."); setViewing(null); await loadData();
+  }
+
+  return <main dir="rtl" className="min-h-full bg-[#f3f5f9] px-3 py-5 text-[#26364b] sm:px-6 sm:py-7">
+    <div className="mx-auto max-w-6xl">
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-black text-[#173452]">مالی و حسابداری</h1><p className="mt-2 text-xs text-slate-500">ثبت دریافت‌ها و پرداخت‌ها و پیگیری مانده حساب‌ها</p></div><button type="button" onClick={() => { if (showForm) { setShowForm(false); resetForm(); } else { resetForm(); setShowForm(true); } setError(""); setMessage(""); }} className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white">{showForm ? "بستن فرم" : "+ ثبت دریافت / پرداخت"}</button></div>
+      {error && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</div>}
+      {message && <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">{message}</div>}
+      {showForm && <section className="mt-5 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="text-sm font-black text-[#173452]">{editing ? "ویرایش تراکنش مالی" : "ثبت تراکنش جدید"}</h2>
+        <form onSubmit={savePayment} className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-xs font-semibold text-slate-600">نوع تراکنش<select value={direction} onChange={e => { setDirection(e.target.value as "received" | "paid"); setContactId(""); setOrderId(""); }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="received">دریافت از مشتری</option><option value="paid">پرداخت به فروشنده</option></select></label>
+          <label className="text-xs font-semibold text-slate-600">{direction === "received" ? "مشتری" : "فروشنده"}<select required value={contactId} onChange={e => { setContactId(e.target.value); setOrderId(""); }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">انتخاب {direction === "received" ? "مشتری" : "فروشنده"}</option>{eligibleContacts.map(c => <option key={c.id} value={c.id}>{c.name}{c.phone ? " - " + c.phone : ""}</option>)}</select></label>
+          <label className="text-xs font-semibold text-slate-600">ارتباط با سفارش (اختیاری)<select value={orderId} onChange={e => setOrderId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">بدون اتصال به سفارش</option>{eligibleOrders.map(o => <option key={o.id} value={o.id}>{o.order_number} · {money(Number(o.total))} تومان</option>)}</select></label>
+          <label className="text-xs font-semibold text-slate-600">مبلغ (تومان)<input required inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder="مثلاً ۱۵۰۰۰۰۰۰" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+          <label className="text-xs font-semibold text-slate-600">روش پرداخت<select value={method} onChange={e => setMethod(e.target.value as Payment["payment_method"])} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">{methods.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select></label>
+          <label className="text-xs font-semibold text-slate-600">تاریخ تراکنش<JalaliDatePicker value={paidAt} onChange={setPaidAt}/></label>
+          {(method === "bank_transfer" || method === "card" || method === "cheque") && <label className="text-xs font-semibold text-slate-600">بانک<select value={bank} onChange={e => setBank(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">انتخاب بانک (اختیاری)</option>{banks.map(b => <option key={b}>{b}</option>)}</select></label>}
+          {(method === "bank_transfer" || method === "card") && <label className="text-xs font-semibold text-slate-600">شماره پیگیری / مرجع<input value={tracking} onChange={e => setTracking(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>}
+          {method === "cheque" && <label className="text-xs font-semibold text-slate-600">شماره صیاد چک<input required value={sayad} onChange={e => setSayad(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>}
+          <label className="text-xs font-semibold text-slate-600 sm:col-span-2">توضیحات (اختیاری)<textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+          <div className="flex flex-wrap gap-2 sm:col-span-2"><button disabled={saving} type="submit" className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving ? "در حال ذخیره..." : "ذخیره تراکنش"}</button><button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-600">انصراف</button></div>
+        </form>
+      </section>}
+      <section className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[{label:"کل فروش ثبت‌شده",value:salesTotal,color:"text-blue-700"},{label:"کل خرید ثبت‌شده",value:purchaseTotal,color:"text-violet-700"},{label:"دریافتی از مشتریان",value:receivedTotal,color:"text-emerald-700"},{label:"پرداختی به فروشندگان",value:paidTotal,color:"text-amber-700"}].map(card => <div key={card.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="text-[11px] text-slate-500">{card.label}</div><div className={"mt-2 text-lg font-black " + card.color}>{money(card.value)}</div><div className="mt-1 text-[10px] text-slate-400">تومان</div></div>)}
+      </section>
+      <section className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="text-sm font-black text-[#173452]">مانده حساب مشتریان</h2><p className="mt-1 text-[11px] text-slate-400">مبلغ سفارش‌های فروش منهای دریافت‌ها</p>{customerBalances.length ? <div className="mt-3 divide-y divide-slate-100">{customerBalances.map(c => <div key={c.id} className="flex items-center justify-between gap-3 py-3"><div><b className="text-xs">{c.name}</b>{c.phone && <div className="mt-1 text-[10px] text-slate-400">{c.phone}</div>}</div><b className={"text-xs " + (c.balance > 0 ? "text-amber-700" : "text-emerald-700")}>{money(Math.abs(c.balance))} تومان {c.balance > 0 ? "بدهکار" : "بستانکار"}</b></div>)}</div> : <p className="py-6 text-center text-xs text-slate-400">مانده‌ای برای نمایش نیست.</p>}</div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="text-sm font-black text-[#173452]">مانده حساب فروشندگان</h2><p className="mt-1 text-[11px] text-slate-400">مبلغ سفارش‌های خرید منهای پرداخت‌ها</p>{supplierBalances.length ? <div className="mt-3 divide-y divide-slate-100">{supplierBalances.map(c => <div key={c.id} className="flex items-center justify-between gap-3 py-3"><div><b className="text-xs">{c.name}</b>{c.phone && <div className="mt-1 text-[10px] text-slate-400">{c.phone}</div>}</div><b className={"text-xs " + (c.balance > 0 ? "text-amber-700" : "text-emerald-700")}>{money(Math.abs(c.balance))} تومان {c.balance > 0 ? "بدهکاریم" : "بستانکاریم"}</b></div>)}</div> : <p className="py-6 text-center text-xs text-slate-400">مانده‌ای برای نمایش نیست.</p>}</div>
+      </section>
+      <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-black text-[#173452]">فهرست دریافت‌ها و پرداخت‌ها</h2><p className="mt-1 text-[11px] text-slate-400">{filteredPayments.length.toLocaleString("fa-IR")} تراکنش</p></div><input value={search} onChange={e => setSearch(e.target.value)} placeholder="جست‌وجوی نام، سفارش یا شماره پیگیری..." className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs sm:max-w-xs"/></div>
+        <div className="mt-3 flex flex-wrap gap-2">{[{v:"all",l:"همه"},{v:"received",l:"دریافت‌ها"},{v:"paid",l:"پرداخت‌ها"}].map(x => <button key={x.v} type="button" onClick={() => setFilter(x.v)} className={"rounded-lg px-4 py-2 text-xs font-semibold " + (filter === x.v ? "bg-[#173452] text-white" : "bg-slate-100 text-slate-600")}>{x.l}</button>)}</div>
+        {loading ? <p className="py-10 text-center text-xs text-slate-400">در حال دریافت اطلاعات مالی...</p> : filteredPayments.length === 0 ? <p className="py-10 text-center text-xs text-slate-400">تراکنشی برای نمایش وجود ندارد.</p> : <div className="mt-3 divide-y divide-slate-100">{filteredPayments.map(p => { const contact = p.contact_id ? contactMap.get(p.contact_id) : null; const order = p.order_id ? orderMap.get(p.order_id) : null; return <article key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><b className="text-sm">{contact?.name ?? "شخص حذف‌شده"}</b><div className="mt-1 text-[11px] text-slate-500">{solarDate(p.paid_at)}{order ? " · سفارش " + order.order_number : ""} · {methods.find(m => m.value === p.payment_method)?.label}</div><div className="mt-1 text-[10px] text-slate-400">{p.bank_name ?? ""}{p.tracking_number ? " · پیگیری: " + p.tracking_number : ""}{p.cheque_sayad_number ? " · صیاد: " + p.cheque_sayad_number : ""}</div></div><div className="flex flex-wrap items-center gap-2"><b className={"text-sm " + (p.direction === "received" ? "text-emerald-700" : "text-amber-700")}>{money(Number(p.amount))} تومان</b><span className={"rounded-lg px-2.5 py-2 text-[10px] font-semibold " + (p.direction === "received" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")}>{p.direction === "received" ? "دریافت" : "پرداخت"}</span><button type="button" onClick={() => setViewing(p)} className="rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-semibold">نمایش</button><button type="button" onClick={() => startEdit(p)} className="rounded-lg border border-blue-200 px-3 py-2 text-[10px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deletePayment(p)} className="rounded-lg border border-red-200 px-3 py-2 text-[10px] font-semibold text-red-600">حذف</button></div></article>; })}</div>}
+      </section>
+      {viewing && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-3" onClick={() => setViewing(null)}><section role="dialog" aria-modal="true" onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl"><div className="flex items-center justify-between"><h2 className="font-black text-[#173452]">جزئیات تراکنش</h2><button type="button" onClick={() => setViewing(null)} className="text-slate-500">✕</button></div><div className="mt-4 space-y-3 text-xs"><div>شخص: <b>{viewing.contact_id ? contactMap.get(viewing.contact_id)?.name : "—"}</b></div><div>نوع: <b>{viewing.direction === "received" ? "دریافت از مشتری" : "پرداخت به فروشنده"}</b></div><div>مبلغ: <b>{money(Number(viewing.amount))} تومان</b></div><div>تاریخ: <b>{solarDate(viewing.paid_at)}</b></div><div>سفارش: <b>{viewing.order_id ? orderMap.get(viewing.order_id)?.order_number : "بدون اتصال"}</b></div><div>روش: <b>{methods.find(m => m.value === viewing.payment_method)?.label}</b></div><div>بانک: <b>{viewing.bank_name || "—"}</b></div><div>شماره پیگیری: <b>{viewing.tracking_number || "—"}</b></div><div>شماره صیاد: <b>{viewing.cheque_sayad_number || "—"}</b></div><div>توضیحات: <b>{viewing.notes || "—"}</b></div></div><div className="mt-5 flex gap-2"><button type="button" onClick={() => startEdit(viewing)} className="rounded-xl bg-[#2871ca] px-4 py-2.5 text-xs font-bold text-white">ویرایش</button><button type="button" onClick={() => setViewing(null)} className="rounded-xl border px-4 py-2.5 text-xs">بستن</button></div></section></div>}
+    </div>
+  </main>;
+}
