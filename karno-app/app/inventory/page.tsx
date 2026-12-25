@@ -129,6 +129,10 @@ export default function InventoryPage() {
   const [countActual, setCountActual] = useState("");
   const [countNotes, setCountNotes] = useState("");
   const [showCountForm, setShowCountForm] = useState(false);
+  const [editingMovement, setEditingMovement] = useState<Movement | null>(null);
+  const [movementEditQuantity, setMovementEditQuantity] = useState("");
+  const [movementEditDate, setMovementEditDate] = useState("");
+  const [movementEditNotes, setMovementEditNotes] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -272,6 +276,34 @@ export default function InventoryPage() {
     setMessage("انبارگردانی ثبت شد و موجودی کالا اصلاح شد."); setShowCountForm(false); setCountItemId(""); setCountActual(""); setCountNotes("");
     await loadData(); setSaving(false);
   }
+  function openMovementEdit(row: Movement) {
+    setEditingMovement(row); setMovementEditQuantity(String(row.quantity)); setMovementEditDate(row.occurred_at.slice(0, 10));
+    setMovementEditNotes(row.movement_type === "adjustment" ? (row.notes ?? "").replace(/^__karno_count_(increase|decrease)__\\s*/, "") : (row.notes ?? ""));
+    setError(""); setMessage("");
+  }
+
+  async function saveMovementEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!editingMovement) return; setError(""); setMessage("");
+    const amount = Number(movementEditQuantity.replace(/,/g, "").replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+    if (!Number.isFinite(amount) || amount <= 0) { setError("مقدار باید بیشتر از صفر باشد."); return; }
+    if (!movementEditDate) { setError("تاریخ گردش کالا را انتخاب کن."); return; }
+    const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
+    const marker = editingMovement.movement_type === "adjustment" ? ((editingMovement.notes ?? "").startsWith("__karno_count_increase__") ? "__karno_count_increase__" : (editingMovement.notes ?? "").startsWith("__karno_count_decrease__") ? "__karno_count_decrease__" : "") : "";
+    const notesValue = marker ? marker + (movementEditNotes.trim() ? " " + movementEditNotes.trim() : "") : (movementEditNotes.trim() || null);
+    setSaving(true);
+    const { error: updateError } = await supabase.from("stock_movements").update({ quantity: amount, occurred_at: new Date(movementEditDate + "T12:00:00").toISOString(), notes: notesValue }).eq("id", editingMovement.id).eq("workspace_id", workspaceId);
+    if (updateError) { setError("ویرایش گردش کالا انجام نشد: " + updateError.message); setSaving(false); return; }
+    setMessage("گردش کالا و موجودی مرتبط با آن به‌روزرسانی شد."); setEditingMovement(null); await loadData(); setSaving(false);
+  }
+
+  async function deleteMovement(id: string) {
+    if (!window.confirm("این گردش کالا حذف شود؟ با حذف آن، موجودی کالا بر اساس گردش‌های باقی‌مانده دوباره محاسبه می‌شود.")) return;
+    const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) return;
+    const { error: deleteError } = await supabase.from("stock_movements").delete().eq("id", id).eq("workspace_id", workspaceId);
+    if (deleteError) { setError("حذف گردش کالا انجام نشد: " + deleteError.message); return; }
+    setMessage("گردش کالا حذف شد و موجودی دوباره محاسبه شد."); await loadData();
+  }
+
   async function deleteReceipt(id: string) {
     if (!window.confirm("این رسید ورود از انبار حذف شود؟")) return;
     const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) return;
@@ -395,7 +427,7 @@ export default function InventoryPage() {
           {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت گردش کالا...</p> : movementHistory.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">گردشی برای این کالا ثبت نشده است.</p> : <div className="mt-3 divide-y divide-slate-100">
             {movementHistory.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0"><div className="text-sm font-bold">{row.item_name}</div><div className="mt-1 text-xs text-slate-500">{faDate(row.occurred_at.slice(0, 10))}{row.notes ? " · " + row.notes.replace(/^__karno_count_(increase|decrease)__\s*/, "") : ""}</div></div>
-              <div className="flex items-center gap-3"><span className={"rounded-lg px-3 py-2 text-[11px] font-semibold " + (row.movement_type === "receipt" || row.movement_type === "return" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__")) ? "bg-emerald-50 text-emerald-700" : row.movement_type === "consumption" || row.movement_type === "waste" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__")) ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-700")}>{row.movement_type === "adjustment" ? ((row.notes ?? "").startsWith("__karno_count_increase__") ? "افزایش موجودی (انبارگردانی)" : (row.notes ?? "").startsWith("__karno_count_decrease__") ? "کاهش موجودی (انبارگردانی)" : "اصلاح موجودی") : movementLabels[row.movement_type]}</span><b className="text-sm text-[#173452]">{faNumber(Number(row.quantity))} {row.unit}</b></div>
+              <div className="flex flex-wrap items-center gap-2"><span className={"rounded-lg px-3 py-2 text-[11px] font-semibold " + (row.movement_type === "receipt" || row.movement_type === "return" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__")) ? "bg-emerald-50 text-emerald-700" : row.movement_type === "consumption" || row.movement_type === "waste" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__")) ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-700")}>{row.movement_type === "adjustment" ? ((row.notes ?? "").startsWith("__karno_count_increase__") ? "افزایش موجودی (انبارگردانی)" : (row.notes ?? "").startsWith("__karno_count_decrease__") ? "کاهش موجودی (انبارگردانی)" : "اصلاح موجودی") : movementLabels[row.movement_type]}</span><b className="text-sm text-[#173452]">{faNumber(Number(row.quantity))} {row.unit}</b><button type="button" onClick={() => openMovementEdit(row)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deleteMovement(row.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button></div>
             </article>)}
           </div>}
         </section>
