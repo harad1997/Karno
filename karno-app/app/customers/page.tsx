@@ -215,7 +215,8 @@ export default function CustomersPage() {
                 <div><span className="text-slate-400">نشانی: </span>{viewingCustomer.address || "ثبت نشده"}</div>
                 <div><span className="text-slate-400">توضیحات: </span><span className="whitespace-pre-wrap">{viewingCustomer.notes || "ندارد"}</span></div>
               </div>
-              <div className="mt-5 flex justify-end">
+              <div className="mt-5 flex flex-wrap justify-between gap-2">
+                <Link href={`/finance/statement/${viewingCustomer.id}`} onClick={() => setViewingCustomer(null)} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white">صورتحساب تفصیلی</Link>
                 <button type="button" onClick={() => { editCustomer(viewingCustomer); setViewingCustomer(null); }} className="rounded-xl bg-[#2871ca] px-4 py-2.5 text-xs font-bold text-white">ویرایش اطلاعات</button>
               </div>
             </section>
