@@ -25,7 +25,7 @@ const jalaliInput = (iso: string) => {
   return [p.year,p.month,p.day].map(n => String(n).padStart(2,"0")).join("/");
 };
 const jalaliToIso = (value: string) => {
-  const match = value.match(/^(\\d{4})\\/(\\d{1,2})\\/(\\d{1,2})$/);
+  const match = value.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
   if (!match) return null;
   const y=Number(match[1]),m=Number(match[2]),d=Number(match[3]);
   let start: Date | null = null;
