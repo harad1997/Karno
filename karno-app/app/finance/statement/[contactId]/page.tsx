@@ -14,6 +14,41 @@ const money = (value: number) => new Intl.NumberFormat("fa-IR").format(Math.roun
 const dateLabel = (value: string) => value ? new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value.slice(0, 10) + "T12:00:00")) : "—";
 const methodLabel = (value: string) => ({ cash: "نقدی", bank_transfer: "واریز بانکی", card: "کارت‌خوان", cheque: "چک", other: "سایر" }[value] ?? value);
 
+const jalaliParts = (date: Date) => {
+  const parts = new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }).formatToParts(date);
+  return { year: Number(parts.find(p => p.type === "year")?.value), month: Number(parts.find(p => p.type === "month")?.value), day: Number(parts.find(p => p.type === "day")?.value) };
+};
+const jalaliInput = (iso: string) => {
+  if (!iso) return "";
+  const [y,m,d] = iso.split("-").map(Number);
+  const p = jalaliParts(new Date(Date.UTC(y,m-1,d)));
+  return [p.year,p.month,p.day].map(n => String(n).padStart(2,"0")).join("/");
+};
+const jalaliToIso = (value: string) => {
+  const match = value.match(/^(\\d{4})\\/(\\d{1,2})\\/(\\d{1,2})$/);
+  if (!match) return null;
+  const y=Number(match[1]),m=Number(match[2]),d=Number(match[3]);
+  let start: Date | null = null;
+  for(let offset=18;offset<=23;offset++){const candidate=new Date(Date.UTC(y+621,2,offset));const p=jalaliParts(candidate);if(p.year===y&&p.month===1&&p.day===1){start=candidate;break;}}
+  if(!start||m<1||m>12||d<1||d>(m<=6?31:m<=11?30:30)) return null;
+  const result=new Date(start.getTime()+((m-1)*30+Math.min(m-1,6)+d-1)*86400000);
+  const check=jalaliParts(result);
+  return check.year===y&&check.month===m&&check.day===d?result.toISOString().slice(0,10):null;
+};
+const jalaliMonths = ["فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"];
+function JalaliDatePicker({value,onChange,placeholder}:{value:string;onChange:(value:string)=>void;placeholder:string}) {
+  const selected=value?jalaliParts(new Date(value+"T00:00:00Z")):jalaliParts(new Date());
+  const [open,setOpen]=useState(false),[year,setYear]=useState(selected.year),[month,setMonth]=useState(selected.month);
+  useEffect(()=>{if(!open){setYear(selected.year);setMonth(selected.month);}},[value,open,selected.year,selected.month]);
+  const first=jalaliToIso(year+"/"+month+"/1"),firstDate=first?new Date(first+"T00:00:00Z"):new Date();
+  const offset=(firstDate.getUTCDay()+1)%7,next=jalaliToIso(month===12?(year+1)+"/1/1":year+"/"+(month+1)+"/1");
+  const days=next?Math.round((new Date(next+"T00:00:00Z").getTime()-firstDate.getTime())/86400000):30;
+  const cells=Array.from({length:offset+days},(_,i)=>i<offset?null:new Date(firstDate.getTime()+(i-offset)*86400000));
+  const move=(step:number)=>{const total=year*12+month-1+step;setYear(Math.floor(total/12));setMonth(total%12+1);};
+  return <div className="relative mt-2"><div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"><span className="flex-1 text-center text-sm font-bold" dir="ltr">{value?jalaliInput(value):<span className="font-normal text-slate-400">{placeholder}</span>}</span><button type="button" aria-label="انتخاب تاریخ" onClick={()=>setOpen(v=>!v)} className="rounded-lg bg-blue-50 p-1.5 text-blue-700">🗓️</button></div>
+  {open&&<div className="absolute right-0 top-full z-50 mt-2 w-[min(19rem,calc(100vw-2.5rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"><div className="mb-3 flex items-center justify-between"><button type="button" onClick={()=>move(-1)} className="rounded-lg border px-3 py-1">‹</button><b className="text-sm">{jalaliMonths[month-1]} {year.toLocaleString("fa-IR")}</b><button type="button" onClick={()=>move(1)} className="rounded-lg border px-3 py-1">›</button></div><div className="grid grid-cols-7 gap-1 text-center text-[10px] text-slate-400">{["ش","ی","د","س","چ","پ","ج"].map(d=><span key={d}>{d}</span>)}</div><div className="mt-2 grid grid-cols-7 gap-1 text-center">{cells.map((date,i)=>date?<button key={i} type="button" onClick={()=>{onChange(date.toISOString().slice(0,10));setOpen(false);}} className={"rounded-lg py-2 text-xs "+(value===date.toISOString().slice(0,10)?"bg-[#2871ca] text-white":"hover:bg-blue-50")}>{jalaliParts(date).day.toLocaleString("fa-IR")}</button>:<span key={i}/>)}</div><div className="mt-3 flex justify-between border-t pt-2"><button type="button" onClick={()=>{onChange(new Date().toISOString().slice(0,10));setOpen(false);}} className="text-xs text-blue-700">امروز</button><button type="button" onClick={()=>setOpen(false)} className="text-xs text-slate-500">بستن</button></div></div>}</div>;
+}
+
 export default function ContactStatementPage() {
   const params = useParams<{ contactId: string }>();
   const contactId = params.contactId;
@@ -91,7 +126,7 @@ export default function ContactStatementPage() {
         </section>
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm print:hidden">
           <h2 className="text-sm font-black text-[#173452]">فیلتر بازه زمانی</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">از تاریخ<input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"/></label><label className="text-xs font-semibold text-slate-600">تا تاریخ<input type="date" value={toDate} min={fromDate || undefined} onChange={e => setToDate(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"/></label></div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">از تاریخ<JalaliDatePicker value={fromDate} onChange={setFromDate} placeholder="شروع بازه"/></label><label className="text-xs font-semibold text-slate-600">تا تاریخ<JalaliDatePicker value={toDate} onChange={setToDate} placeholder="پایان بازه"/></label></div>
           <button type="button" onClick={() => { setFromDate(""); setToDate(""); }} className="mt-3 text-xs font-semibold text-blue-700">پاک کردن فیلتر تاریخ</button>
         </section>
         <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
