@@ -443,6 +443,19 @@ export default function InventoryPage() {
           <div className="mt-3 divide-y divide-slate-100">{issues.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><div className="text-sm font-bold">{row.item_name}</div><div className="mt-1 text-xs text-slate-500">{faDate(row.occurred_at.slice(0, 10))} · {faNumber(Number(row.quantity))} {row.unit}</div>{row.notes && <p className="mt-1 text-xs text-slate-400">{row.notes}</p>}</div><span className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-700">خروج از انبار</span></article>)}</div>
         </section>}
 
+        {editingMovement && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-3">
+          <section role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between gap-3"><h2 className="text-base font-black text-[#173452]">ویرایش گردش کالا</h2><button type="button" onClick={() => setEditingMovement(null)} className="rounded-lg px-2 py-1 text-slate-500">✕</button></div>
+            <p className="mt-2 text-xs text-slate-500">{editingMovement.item_name} · {movementLabels[editingMovement.movement_type]}</p>
+            <form onSubmit={saveMovementEdit} className="mt-4 space-y-3">
+              <label className="block text-xs font-semibold text-slate-600">مقدار ({editingMovement.unit})<input required inputMode="decimal" value={movementEditQuantity} onChange={(e) => setMovementEditQuantity(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+              <label className="block text-xs font-semibold text-slate-600">تاریخ<input required type="date" value={movementEditDate} onChange={(e) => setMovementEditDate(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+              <label className="block text-xs font-semibold text-slate-600">توضیحات<input value={movementEditNotes} onChange={(e) => setMovementEditNotes(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+              <div className="flex gap-2 pt-2"><button disabled={saving} type="submit" className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving ? "در حال ذخیره..." : "ذخیره تغییرات"}</button><button type="button" onClick={() => setEditingMovement(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-600">انصراف</button></div>
+            </form>
+          </section>
+        </div>}
+
         {viewingReceipt && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-3" onClick={() => setViewingReceipt(null)}>
           <section role="dialog" aria-modal="true" aria-labelledby="receipt-details-title" onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
             <div className="flex items-center justify-between gap-3">
