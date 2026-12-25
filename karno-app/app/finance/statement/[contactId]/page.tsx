@@ -120,7 +120,21 @@ export default function ContactStatementPage() {
       </div>
       {error && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</div>}
       {loading ? <p className="py-16 text-center text-xs text-slate-400">در حال دریافت صورتحساب...</p> : contact && <>
-        <section className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <section className="mb-5 hidden rounded-xl border-2 border-slate-300 bg-white p-5 print:block print:border-slate-400">
+          <div className="flex items-start justify-between gap-4 border-b-2 border-slate-700 pb-4">
+            <div><h1 className="text-xl font-black text-slate-900">تولیدی درب و پنجره دوجداره UPVC اطلس</h1><p className="mt-2 text-sm font-bold text-slate-700">گزارش گردش حساب</p></div>
+            <div className="text-left text-xs leading-6 text-slate-600"><div>تاریخ و ساعت چاپ</div><b>{printCreatedAt}</b></div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-3 text-xs">
+            <div><span className="text-slate-500">{isCustomer ? "نام مشتری" : "نام فروشنده"}: </span><b>{contact.name}</b></div>
+            <div><span className="text-slate-500">شماره تماس: </span><b>{contact.phone || "—"}</b></div>
+            <div className="col-span-2"><span className="text-slate-500">نشانی: </span><b>{contact.address || "—"}</b></div>
+          </div>
+          <div className="mt-4 border-t border-slate-200 pt-3"><div className="mb-2 text-xs font-black text-slate-800">مشخصات سفارش‌ها</div>
+            {relatedOrders.length ? <div className="grid grid-cols-2 gap-2">{relatedOrders.map(order => <div key={order.id} className="rounded-lg border border-slate-200 px-3 py-2 text-xs"><b>{isCustomer ? "سفارش فروش" : "سفارش خرید"} {order.order_number}</b><div className="mt-1 text-slate-600">تاریخ: {dateLabel(order.order_date)} · مبلغ: {money(Number(order.total))} تومان</div>{order.notes && <div className="mt-1 text-slate-500">{order.notes}</div>}</div>)}</div> : <p className="text-xs text-slate-500">سفارشی برای این شخص ثبت نشده است.</p>}
+          </div>
+        </section>
+        <section className="mt-5 hidden grid grid-cols-2 gap-3 lg:grid-cols-4 print:hidden">
           <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="text-[11px] text-slate-500">مانده کل حساب</div><div className="mt-2 text-lg font-black text-[#173452]">{money(Math.abs(allBalance))}</div><div className="mt-1 text-[10px] text-slate-400">تومان · {isCustomer ? (allBalance > 0 ? "مشتری بدهکار است" : allBalance < 0 ? "مشتری بستانکار است" : "تسویه") : (allBalance > 0 ? "بدهی ما به فروشنده" : allBalance < 0 ? "بستانکاری ما نزد فروشنده" : "تسویه")}</div></div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="text-[11px] text-slate-500">جمع بدهکار</div><div className="mt-2 text-lg font-black text-amber-700">{money(entries.reduce((s,e) => s + e.debit, 0))}</div><div className="mt-1 text-[10px] text-slate-400">تومان</div></div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4"><div className="text-[11px] text-slate-500">جمع بستانکار</div><div className="mt-2 text-lg font-black text-emerald-700">{money(entries.reduce((s,e) => s + e.credit, 0))}</div><div className="mt-1 text-[10px] text-slate-400">تومان</div></div>
