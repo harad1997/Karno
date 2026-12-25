@@ -6,6 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Item = { id: string; name: string; unit: string };
 type PurchaseOrder = { id: string; order_number: string; contact_id: string | null; order_date: string; supplier_name?: string };
+type SalesOrder = { id: string; order_number: string; contact_id: string | null; order_date: string };
 type PurchaseLine = { order_id: string; item_id: string | null; description: string; quantity: number; unit: string };
 type Movement = {
   id: string;
@@ -100,6 +101,8 @@ export default function InventoryPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [receipts, setReceipts] = useState<Movement[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [salesOrders, setSalesOrders] = useState<SalesOrder[]>([]);
+  const [issueOrderId, setIssueOrderId] = useState("");
   const [purchaseLines, setPurchaseLines] = useState<PurchaseLine[]>([]);
   const [receiptMode, setReceiptMode] = useState<"purchase" | "manual">("purchase");
   const [receiptOrderId, setReceiptOrderId] = useState("");
@@ -142,21 +145,23 @@ export default function InventoryPage() {
     const currentWorkspaceId = memberships?.[0]?.workspace_id;
     if (!currentWorkspaceId) { setError("برای این حساب هنوز کارگاهی ثبت نشده است."); setLoading(false); return; }
     setWorkspaceId(currentWorkspaceId);
-    const [itemResult, movementResult, orderResult, lineResult, supplierResult] = await Promise.all([
+    const [itemResult, movementResult, orderResult, lineResult, supplierResult, salesOrderResult] = await Promise.all([
       supabase.from("items").select("id, name, unit").eq("workspace_id", currentWorkspaceId).eq("is_active", true).order("name"),
       supabase.from("stock_movements").select("id, item_id, order_id, quantity, unit, occurred_at, notes, movement_type").eq("workspace_id", currentWorkspaceId).order("occurred_at", { ascending: false }),
       supabase.from("orders").select("id, order_number, contact_id, order_date").eq("workspace_id", currentWorkspaceId).eq("order_type", "purchase").order("created_at", { ascending: false }),
       supabase.from("order_lines").select("order_id, item_id, description, quantity, unit"),
       supabase.from("contacts").select("id, name").eq("workspace_id", currentWorkspaceId).eq("is_supplier", true),
+      supabase.from("orders").select("id, order_number, contact_id, order_date").eq("workspace_id", currentWorkspaceId).eq("order_type", "sale").neq("status", "cancelled").order("created_at", { ascending: false }),
     ]);
     if (itemResult.error) { setError("دریافت کالاها انجام نشد: " + itemResult.error.message); setLoading(false); return; }
     if (movementResult.error) { setError("دریافت رسیدهای انبار انجام نشد: " + movementResult.error.message); setLoading(false); return; }
-    if (orderResult.error || lineResult.error || supplierResult.error) { setError("دریافت سفارش‌های خرید و اقلام آن‌ها انجام نشد: " + (orderResult.error?.message ?? lineResult.error?.message ?? supplierResult.error?.message)); setLoading(false); return; }
+    if (orderResult.error || lineResult.error || supplierResult.error || salesOrderResult.error) { setError("دریافت سفارش‌های خرید و اقلام آن‌ها انجام نشد: " + (orderResult.error?.message ?? lineResult.error?.message ?? supplierResult.error?.message ?? salesOrderResult.error?.message)); setLoading(false); return; }
     const itemList = (itemResult.data ?? []) as Item[];
     const itemNames = new Map(itemList.map((item) => [item.id, item.name]));
     const supplierNames = new Map((supplierResult.data ?? []).map((supplier) => [supplier.id, supplier.name]));
     setItems(itemList);
     setPurchaseOrders((orderResult.data ?? []).map((order) => ({ ...order, supplier_name: order.contact_id ? supplierNames.get(order.contact_id) : undefined })) as PurchaseOrder[]);
+    setSalesOrders((salesOrderResult.data ?? []) as SalesOrder[]);
     setPurchaseLines((lineResult.data ?? []) as PurchaseLine[]);
     setReceipts((movementResult.data ?? []).map((row) => ({ ...row, item_name: itemNames.get(row.item_id) ?? "کالای حذف‌شده" })) as Movement[]);
     setLoading(false);
@@ -303,14 +308,14 @@ export default function InventoryPage() {
     if (!selected) { setError("کالای انتخاب‌شده پیدا نشد."); return; }
     setSaving(true);
     const { error: issueError } = await supabase.from("stock_movements").insert({
-      workspace_id: workspaceId, item_id: issueItemId, movement_type: "consumption",
+      workspace_id: workspaceId, item_id: issueItemId, order_id: issueOrderId || null, movement_type: "consumption",
       quantity: amount, unit: selected.unit,
       occurred_at: new Date(issueDate + "T12:00:00").toISOString(),
       notes: issueNotes.trim() || null,
     });
     if (issueError) { setError("ثبت حواله خروج انجام نشد: " + issueError.message); setSaving(false); return; }
     setMessage("حواله خروج ثبت شد و از موجودی کالا کسر شد.");
-    setIssueItemId(""); setIssueQuantity(""); setIssueDate(new Date().toISOString().slice(0, 10)); setIssueNotes("");
+    setIssueItemId(""); setIssueQuantity(""); setIssueOrderId(""); setIssueDate(new Date().toISOString().slice(0, 10)); setIssueNotes("");
     setShowIssueForm(false); await loadData(); setSaving(false);
   }
 
@@ -412,7 +417,7 @@ export default function InventoryPage() {
                 {items.map((item) => <option key={item.id} value={item.id}>{item.name} — موجودی: {faNumber(issueBalances.get(item.id) ?? 0)} {item.unit}</option>)}
               </select>
             </label>
-            <label className="text-xs font-semibold text-slate-600">مقدار خروج
+            <label className="text-xs font-semibold text-slate-600 sm:col-span-2">مصرف برای سفارش فروش (اختیاری)\n              <select value={issueOrderId} onChange={(e) => setIssueOrderId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">بدون اتصال به سفارش</option>{salesOrders.map((order) => <option key={order.id} value={order.id}>{order.order_number} — {new Intl.DateTimeFormat("fa-IR-u-ca-persian").format(new Date(order.order_date + "T12:00:00"))}</option>)}</select>\n            </label>\n            <label className="text-xs font-semibold text-slate-600">مقدار خروج
               <input required inputMode="decimal" value={issueQuantity} onChange={(e) => setIssueQuantity(e.target.value)} placeholder="مثلاً ۲" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
             </label>
             <label className="text-xs font-semibold text-slate-600">تاریخ خروج
