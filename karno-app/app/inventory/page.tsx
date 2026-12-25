@@ -145,7 +145,7 @@ export default function InventoryPage() {
     const currentWorkspaceId = memberships?.[0]?.workspace_id;
     if (!currentWorkspaceId) { setError("برای این حساب هنوز کارگاهی ثبت نشده است."); setLoading(false); return; }
     setWorkspaceId(currentWorkspaceId);
-    const [itemResult, movementResult, orderResult, lineResult, supplierResult, customerResult, salesOrderResult] = await Promise.all([
+    const [itemResult, movementResult, orderResult, lineResult, supplierResult, salesOrderResult, customerResult] = await Promise.all([
       supabase.from("items").select("id, name, unit").eq("workspace_id", currentWorkspaceId).eq("is_active", true).order("name"),
       supabase.from("stock_movements").select("id, item_id, order_id, quantity, unit, occurred_at, notes, movement_type").eq("workspace_id", currentWorkspaceId).order("occurred_at", { ascending: false }),
       supabase.from("orders").select("id, order_number, contact_id, order_date").eq("workspace_id", currentWorkspaceId).eq("order_type", "purchase").order("created_at", { ascending: false }),
