@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toPng } from "html-to-image";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -184,6 +185,8 @@ export default function OrdersPage() {
   const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
   const [viewingLines, setViewingLines] = useState<Array<{description:string;quantity:number;unit:string;width_mm:number|null;height_mm:number|null;unit_price:number;line_total:number}>>([]);
   const [viewLoading, setViewLoading] = useState(false);
+  const invoiceRef = useRef<HTMLDivElement>(null);
+  const [imageSaving, setImageSaving] = useState(false);
 
   const loadData = useCallback(async () => {
     setError("");
@@ -277,6 +280,25 @@ export default function OrdersPage() {
     else setViewingLines((data ?? []) as typeof viewingLines);
     setViewLoading(false);
   }
+
+  async function downloadOrderImage() {
+    if (!invoiceRef.current) return;
+    setImageSaving(true);
+    try {
+      await document.fonts.ready;
+      const dataUrl = await toPng(invoiceRef.current, { cacheBust: true, pixelRatio: 2, backgroundColor: "#ffffff" });
+      const link = document.createElement("a");
+      link.download = `فاکتور-فروش-${viewingOrder?.order_number ?? "karno"}.png`;
+      link.href = dataUrl;
+      link.click();
+    } catch (error) {
+      setError("ساخت تصویر فاکتور انجام نشد. دوباره تلاش کن.");
+    } finally {
+      setImageSaving(false);
+    }
+  }
+
+  function printOrderInvoice() { window.print(); }
 
   async function editOrder(order: Order) {
     const supabase = getSupabaseBrowserClient();
@@ -538,35 +560,55 @@ export default function OrdersPage() {
         )}
 
         {viewingOrder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3" onClick={() => setViewingOrder(null)}>
-            <section role="dialog" aria-modal="true" className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-black text-[#173452]">جزئیات سفارش {viewingOrder.order_number}</h2>
-                <button type="button" onClick={() => setViewingOrder(null)} className="rounded-lg border px-3 py-2 text-xs">بستن</button>
-              </div>
-              <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-slate-600">
-                <div>مشتری: {viewingOrder.customer_name ?? "مشتری حذف‌شده"}</div>
-                <div>وضعیت ثبت: {statusLabels[viewingOrder.status] ?? viewingOrder.status}</div>
-                <div>مرحله انجام: {stageInfo(viewingOrder.production_stage).label}</div>
-                <div>تاریخ سفارش: {solarDate(viewingOrder.order_date)}</div>
-                <div>تاریخ تحویل: {viewingOrder.due_date ? solarDate(viewingOrder.due_date) : "تعیین نشده"}</div>
-              </div>
-              <h3 className="mt-5 text-sm font-bold">اقلام سفارش</h3>
-              {viewLoading ? <p className="py-6 text-center text-xs text-slate-400">در حال دریافت اقلام...</p> : (
-                <div className="mt-2 divide-y divide-slate-100">
-                  {viewingLines.map((line,index) => <div key={index} className="py-3 text-xs">
-                    <div className="font-bold">{line.description}</div>
-                    <div className="mt-1 text-slate-500">تعداد: {money(Number(line.quantity))} {line.unit}{line.width_mm ? " | عرض: "+line.width_mm+" میلی‌متر" : ""}{line.height_mm ? " | ارتفاع: "+line.height_mm+" میلی‌متر" : ""}</div>
-                    <div className="mt-1 text-slate-500">قیمت واحد: {money(Number(line.unit_price))} تومان | جمع: {money(Number(line.line_total ?? Number(line.quantity)*Number(line.unit_price)))} تومان</div>
-                  </div>)}
-                  {viewingLines.length === 0 && <p className="py-5 text-xs text-slate-400">برای این سفارش قلمی ثبت نشده است.</p>}
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2 sm:p-4" onClick={() => setViewingOrder(null)}>
+            <section role="dialog" aria-modal="true" className="max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-slate-100 p-3 shadow-2xl sm:p-5" onClick={(event) => event.stopPropagation()}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
+                <h2 className="text-sm font-black text-[#173452]">فاکتور فروش {viewingOrder.order_number}</h2>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={printOrderInvoice} className="rounded-lg bg-[#173452] px-3 py-2 text-xs font-bold text-white">چاپ فاکتور</button>
+                  <button type="button" onClick={downloadOrderImage} disabled={imageSaving || viewLoading} className="rounded-lg bg-[#2871ca] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{imageSaving ? "در حال ساخت تصویر..." : "دانلود تصویر"}</button>
+                  <button type="button" onClick={() => setViewingOrder(null)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">بستن</button>
                 </div>
-              )}
-              {viewingOrder.notes && <p className="mt-3 text-xs leading-6 text-slate-500">توضیحات: {viewingOrder.notes}</p>}
-              <div className="mt-4 border-t pt-3 text-left font-black text-[#173452]">مبلغ کل: {money(viewingOrder.total)} تومان</div>
+              </div>
+              <div id="sale-invoice-print" ref={invoiceRef} dir="rtl" className="mx-auto rounded-xl border border-slate-200 bg-white p-4 text-slate-800 shadow-sm sm:p-7">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#173452] pb-4">
+                  <div><h1 className="text-lg font-black text-[#173452]">تولیدی درب و پنجره دوجداره UPVC اطلس</h1><p className="mt-2 text-sm font-bold text-slate-600">فاکتور فروش</p></div>
+                  <div className="rounded-lg border border-slate-200 px-3 py-2 text-left text-xs leading-6"><div className="text-slate-500">شماره فاکتور</div><b dir="ltr">{viewingOrder.order_number}</b></div>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-3">
+                  <div><span className="text-slate-500">مشتری: </span><b>{viewingOrder.customer_name ?? "مشتری حذف‌شده"}</b></div>
+                  <div><span className="text-slate-500">تاریخ سفارش: </span><b>{solarDate(viewingOrder.order_date)}</b></div>
+                  <div><span className="text-slate-500">تاریخ تحویل: </span><b>{viewingOrder.due_date ? solarDate(viewingOrder.due_date) : "تعیین نشده"}</b></div>
+                  <div><span className="text-slate-500">وضعیت ثبت: </span><b>{statusLabels[viewingOrder.status] ?? viewingOrder.status}</b></div>
+                  <div><span className="text-slate-500">مرحله انجام سفارش: </span><b>{stageInfo(viewingOrder.production_stage).label}</b></div>
+                  <div><span className="text-slate-500">تاریخ تهیه فاکتور: </span><b>{new Intl.DateTimeFormat("fa-IR", { dateStyle: "short" }).format(new Date())}</b></div>
+                </div>
+                <h3 className="mb-2 mt-5 text-sm font-black text-[#173452]">مشخصات اقلام فروش</h3>
+                {viewLoading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت اقلام...</p> : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] border-collapse text-right text-xs">
+                      <thead><tr className="bg-[#173452] text-white"><th className="border border-slate-300 px-2 py-3">ردیف</th><th className="border border-slate-300 px-2 py-3">شرح کالا / خدمت</th><th className="border border-slate-300 px-2 py-3">تعداد</th><th className="border border-slate-300 px-2 py-3">ابعاد (میلی‌متر)</th><th className="border border-slate-300 px-2 py-3">قیمت واحد (تومان)</th><th className="border border-slate-300 px-2 py-3">جمع (تومان)</th></tr></thead>
+                      <tbody>{viewingLines.map((line,index) => <tr key={index}><td className="border border-slate-200 px-2 py-3 text-center">{(index+1).toLocaleString("fa-IR")}</td><td className="border border-slate-200 px-2 py-3 font-bold">{line.description}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap">{money(Number(line.quantity))} {line.unit}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap">{line.width_mm || line.height_mm ? (line.width_mm ? line.width_mm+" × " : "")+(line.height_mm || "") : "—"}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap">{money(Number(line.unit_price))}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap font-bold">{money(Number(line.line_total ?? Number(line.quantity)*Number(line.unit_price)))}</td></tr>)}</tbody>
+                      {viewingLines.length === 0 && <tbody><tr><td colSpan={6} className="border border-slate-200 px-3 py-8 text-center text-slate-400">برای این سفارش قلمی ثبت نشده است.</td></tr></tbody>}
+                    </table>
+                  </div>
+                )}
+                <div className="mt-4 flex justify-end"><div className="min-w-52 rounded-lg border-2 border-[#173452] px-4 py-3 text-left"><div className="text-xs text-slate-500">مبلغ کل فروش</div><div className="mt-1 text-lg font-black text-[#173452]">{money(viewingOrder.total)} تومان</div></div></div>
+                {viewingOrder.notes && <div className="mt-4 rounded-lg border border-slate-200 p-3 text-xs leading-6"><b>توضیحات: </b>{viewingOrder.notes}</div>}
+                <div className="mt-8 grid grid-cols-2 gap-8 border-t border-slate-200 pt-4 text-center text-xs text-slate-500"><div>مهر و امضای کارگاه</div><div>امضای مشتری</div></div>
+                <div className="mt-5 text-center text-[10px] text-slate-400">تولیدی درب و پنجره دوجداره UPVC اطلس · بندرعباس، حسن لنگی</div>
+              </div>
             </section>
           </div>
         )}
+        <style jsx global>{`@media print {
+          @page { size: A4 portrait; margin: 10mm; }
+          body * { visibility: hidden !important; }
+          #sale-invoice-print, #sale-invoice-print * { visibility: visible !important; }
+          #sale-invoice-print { position: absolute !important; top: 0 !important; right: 0 !important; width: 100% !important; max-width: none !important; border: 0 !important; box-shadow: none !important; }
+          #sale-invoice-print table { min-width: 0 !important; width: 100% !important; }
+        }`}</style>
+
 
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-xs leading-6 text-red-700">{error}</p>}
         {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-700">{message}</p>}
