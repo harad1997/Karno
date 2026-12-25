@@ -125,6 +125,10 @@ export default function InventoryPage() {
   const [notes, setNotes] = useState("");
   const [search, setSearch] = useState("");
   const [historyItemId, setHistoryItemId] = useState("all");
+  const [countItemId, setCountItemId] = useState("");
+  const [countActual, setCountActual] = useState("");
+  const [countNotes, setCountNotes] = useState("");
+  const [showCountForm, setShowCountForm] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -157,7 +161,9 @@ export default function InventoryPage() {
   const balances = useMemo(() => {
     const totals = new Map<string, number>();
     receipts.forEach((row) => {
-      const sign = row.movement_type === "receipt" || row.movement_type === "return" ? 1 : row.movement_type === "consumption" || row.movement_type === "waste" ? -1 : 0;
+      const increase = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__");
+      const decrease = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__");
+      const sign = row.movement_type === "receipt" || row.movement_type === "return" || increase ? 1 : row.movement_type === "consumption" || row.movement_type === "waste" || decrease ? -1 : 0;
       totals.set(row.item_id, (totals.get(row.item_id) ?? 0) + sign * Number(row.quantity));
     });
     return items.map((item) => ({ ...item, balance: totals.get(item.id) ?? 0 })).filter((item) => item.balance > 0);
@@ -242,6 +248,30 @@ export default function InventoryPage() {
     setShowIssueForm(false); await loadData(); setSaving(false);
   }
 
+  async function saveStockCount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(""); setMessage("");
+    const actual = Number(countActual.replace(/,/g, "").replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+    if (!countItemId) { setError("کالای موردنظر را انتخاب کن."); return; }
+    if (!countActual.trim() || !Number.isFinite(actual) || actual < 0) { setError("موجودی شمارش‌شده باید صفر یا بیشتر باشد."); return; }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
+    const selected = items.find((item) => item.id === countItemId);
+    if (!selected) { setError("کالای انتخاب‌شده پیدا نشد."); return; }
+    const current = receipts.filter((row) => row.item_id === countItemId).reduce((total, row) => {
+      const inc = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__");
+      const dec = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__");
+      const sign = row.movement_type === "receipt" || row.movement_type === "return" || inc ? 1 : row.movement_type === "consumption" || row.movement_type === "waste" || dec ? -1 : 0;
+      return total + sign * Number(row.quantity);
+    }, 0);
+    const difference = actual - current;
+    if (difference === 0) { setMessage("موجودی شمارش‌شده با موجودی کارنو برابر است؛ نیازی به اصلاح نیست."); setShowCountForm(false); setCountItemId(""); setCountActual(""); setCountNotes(""); return; }
+    setSaving(true);
+    const marker = difference > 0 ? "__karno_count_increase__" : "__karno_count_decrease__";
+    const { error: countError } = await supabase.from("stock_movements").insert({ workspace_id: workspaceId, item_id: countItemId, movement_type: "adjustment", quantity: Math.abs(difference), unit: selected.unit, occurred_at: new Date().toISOString(), notes: marker + (countNotes.trim() ? " " + countNotes.trim() : "") });
+    if (countError) { setError("ثبت انبارگردانی انجام نشد: " + countError.message); setSaving(false); return; }
+    setMessage("انبارگردانی ثبت شد و موجودی کالا اصلاح شد."); setShowCountForm(false); setCountItemId(""); setCountActual(""); setCountNotes("");
+    await loadData(); setSaving(false);
+  }
   async function deleteReceipt(id: string) {
     if (!window.confirm("این رسید ورود از انبار حذف شود؟")) return;
     const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) return;
@@ -333,6 +363,27 @@ export default function InventoryPage() {
           {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت موجودی...</p> : balances.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">هنوز ورودی برای کالاها ثبت نشده است.</p> : <div className="mt-3 divide-y divide-slate-100">{balances.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 py-3"><span className="text-sm font-semibold">{item.name}</span><span className="text-sm font-black text-[#173452]">{faNumber(item.balance)} <span className="text-xs font-normal text-slate-500">{item.unit}</span></span></div>)}</div>}
         </section>
 
+        <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-sm font-black">انبارگردانی</h2><p className="mt-1 text-[11px] text-slate-400">ثبت موجودی واقعی و اصلاح اختلاف با موجودی کارنو</p></div>
+            <button type="button" onClick={() => { setShowCountForm((v) => !v); setError(""); setMessage(""); }} className="rounded-xl bg-[#2871ca] px-4 py-2.5 text-xs font-bold text-white">{showCountForm ? "بستن فرم" : "+ ثبت انبارگردانی"}</button>
+          </div>
+          {showCountForm && <form onSubmit={saveStockCount} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-slate-600">انتخاب کالا
+              <select required value={countItemId} onChange={(e) => setCountItemId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                <option value="">انتخاب کالا</option>
+                {items.map((item) => <option key={item.id} value={item.id}>{item.name} — موجودی کارنو: {faNumber(receipts.filter((row) => row.item_id === item.id).reduce((total, row) => { const inc = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__"); const dec = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__"); const sign = row.movement_type === "receipt" || row.movement_type === "return" || inc ? 1 : row.movement_type === "consumption" || row.movement_type === "waste" || dec ? -1 : 0; return total + sign * Number(row.quantity); }, 0))} {item.unit}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">موجودی واقعی شمارش‌شده
+              <input required inputMode="decimal" value={countActual} onChange={(e) => setCountActual(e.target.value)} placeholder="مثلاً ۷" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600 sm:col-span-2">توضیحات (اختیاری)
+              <input value={countNotes} onChange={(e) => setCountNotes(e.target.value)} placeholder="مثلاً کسری هنگام شمارش" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" />
+            </label>
+            <div className="sm:col-span-2"><button disabled={saving} type="submit" className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving ? "در حال ثبت..." : "ثبت و اصلاح موجودی"}</button></div>
+          </form>}
+        </section>
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h2 className="text-sm font-black">گردش کالا</h2><p className="mt-1 text-[11px] text-slate-400">سابقه تمام ورودها و خروج‌های ثبت‌شده</p></div>
