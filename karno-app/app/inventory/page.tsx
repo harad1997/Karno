@@ -119,7 +119,7 @@ export default function InventoryPage() {
   const [receiptDate, setReceiptDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState("");
   const [search, setSearch] = useState("");
-  const [historyItemId, setHistoryItemId] = useState("all");
+  const [historyItemId, setHistoryItemId] = useState("");
   const [countItemId, setCountItemId] = useState("");
   const [countActual, setCountActual] = useState("");
   const [countNotes, setCountNotes] = useState("");
