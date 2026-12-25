@@ -201,7 +201,17 @@ export default function InventoryPage() {
     });
     return [...grouped.values()].map((entry) => ({ ...entry, remaining: Math.max(0, entry.ordered - entry.received) }));
   }, [receiptOrderId, purchaseLines, receipts, items]);
-  const availablePurchaseOrders = useMemo(() => purchaseOrders.filter((order) => purchaseLines.some((line) => line.order_id === order.id && !!line.item_id)), [purchaseOrders, purchaseLines]);
+  const availablePurchaseOrders = useMemo(() => purchaseOrders.filter((order) => {
+    const orderedByItem = new Map<string, number>();
+    purchaseLines.filter((line) => line.order_id === order.id && line.item_id).forEach((line) => {
+      const id = line.item_id as string;
+      orderedByItem.set(id, (orderedByItem.get(id) ?? 0) + Number(line.quantity));
+    });
+    return [...orderedByItem.entries()].some(([id, ordered]) => {
+      const received = receipts.filter((row) => row.order_id === order.id && row.item_id === id && row.movement_type === "receipt").reduce((sum, row) => sum + Number(row.quantity), 0);
+      return ordered > received;
+    });
+  }), [purchaseOrders, purchaseLines, receipts]);
   const linkedEditingReceipt = editingId ? receipts.find((row) => row.id === editingId) : null;
 
   function resetForm() {
@@ -248,7 +258,7 @@ export default function InventoryPage() {
     const payload = {
       workspace_id: workspaceId,
       item_id: editingId ? itemId : selectedItemId,
-      order_id: editingId ? undefined : (receiptMode === "purchase" ? receiptOrderId : null),
+      ...(editingId ? {} : { order_id: receiptMode === "purchase" ? receiptOrderId : null }),
       movement_type: "receipt",
       quantity: amount,
       unit: selectedUnit,
