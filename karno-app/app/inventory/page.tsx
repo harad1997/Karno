@@ -189,8 +189,8 @@ export default function InventoryPage() {
     setSaving(true);
     const selectedItemId = itemId;
     const selectedItem = items.find((item) => item.id === selectedItemId);
-    if (!selectedItem) { setError("کالای انتخاب‌شده در فهرست مرکزی پیدا نشد."); setSaving(false); return; }
-    const selectedUnit = selectedItem.unit;
+    if (!selectedItem && !editingId) { setError("کالای انتخاب‌شده در فهرست مرکزی پیدا نشد."); setSaving(false); return; }
+    const selectedUnit = selectedItem?.unit ?? unit;
     const payload = {
       workspace_id: workspaceId,
       item_id: editingId ? itemId : selectedItemId,
