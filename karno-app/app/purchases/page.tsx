@@ -189,6 +189,7 @@ export default function PurchasesPage() {
   const [message, setMessage] = useState("");
   const [viewingPurchase, setViewingPurchase] = useState<Purchase | null>(null);
   const [viewingLines, setViewingLines] = useState<Array<{description:string;quantity:number;unit:string;width_mm:number|null;height_mm:number|null;unit_price:number;line_total:number}>>([]);
+  const [viewingReceiptSummary, setViewingReceiptSummary] = useState<Array<{itemId:string;description:string;unit:string;ordered:number;received:number}>>([]);
   const [viewLoading, setViewLoading] = useState(false);
   const purchaseInvoiceRef = useRef<HTMLDivElement>(null);
   const [imageSaving, setImageSaving] = useState(false);
@@ -287,12 +288,32 @@ export default function PurchasesPage() {
     if (!supabase) return;
     setViewingPurchase(order);
     setViewingLines([]);
+    setViewingReceiptSummary([]);
     setViewLoading(true);
-    const { data, error: viewError } = await supabase.from("order_lines")
-      .select("description, quantity, unit, width_mm, height_mm, unit_price, line_total")
-      .eq("order_id", order.id).order("created_at", { ascending: true });
-    if (viewError) setError("نمایش جزئیات سفارش خرید انجام نشد: " + viewError.message);
-    else setViewingLines((data ?? []) as typeof viewingLines);
+    const [{ data: linesData, error: linesError }, { data: movements, error: movementError }] = await Promise.all([
+      supabase.from("order_lines")
+        .select("item_id, description, quantity, unit, width_mm, height_mm, unit_price, line_total")
+        .eq("order_id", order.id).order("created_at", { ascending: true }),
+      supabase.from("stock_movements").select("item_id, quantity")
+        .eq("workspace_id", workspaceId).eq("order_id", order.id).eq("movement_type", "receipt"),
+    ]);
+    if (linesError || movementError) {
+      setError("نمایش جزئیات سفارش خرید انجام نشد: " + (linesError?.message ?? movementError?.message ?? "خطای نامشخص"));
+    } else {
+      setViewingLines((linesData ?? []) as typeof viewingLines);
+      const grouped = new Map<string, {itemId:string;description:string;unit:string;ordered:number;received:number}>();
+      for (const line of linesData ?? []) {
+        const key = line.item_id ?? line.description;
+        const row = grouped.get(key);
+        if (row) row.ordered += Number(line.quantity);
+        else grouped.set(key, { itemId: line.item_id ?? key, description: line.description, unit: line.unit, ordered: Number(line.quantity), received: 0 });
+      }
+      for (const movement of movements ?? []) {
+        const row = grouped.get(movement.item_id);
+        if (row) row.received += Number(movement.quantity);
+      }
+      setViewingReceiptSummary([...grouped.values()]);
+    }
     setViewLoading(false);
   }
 
@@ -669,6 +690,15 @@ export default function PurchasesPage() {
                     </table>
                   </div>
                 )}
+                {!viewLoading && viewingReceiptSummary.length > 0 && <section className="mt-5 rounded-lg border border-slate-200 p-3">
+                  <h3 className="mb-3 text-sm font-black text-[#173452]">وضعیت تحویل و رسید انبار</h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[440px] border-collapse text-right text-xs">
+                      <thead><tr className="bg-slate-100 text-slate-700"><th className="border border-slate-200 px-2 py-2">کالا</th><th className="border border-slate-200 px-2 py-2">تعداد سفارش</th><th className="border border-slate-200 px-2 py-2">تحویل‌شده</th><th className="border border-slate-200 px-2 py-2">مانده تحویل</th></tr></thead>
+                      <tbody>{viewingReceiptSummary.map((row) => <tr key={row.itemId}><td className="border border-slate-200 px-2 py-2 font-bold">{row.description}</td><td className="border border-slate-200 px-2 py-2">{money(row.ordered)} {row.unit}</td><td className="border border-slate-200 px-2 py-2 text-emerald-700">{money(row.received)} {row.unit}</td><td className="border border-slate-200 px-2 py-2 font-black text-[#2871ca]">{money(Math.max(0, row.ordered-row.received))} {row.unit}</td></tr>)}</tbody>
+                    </table>
+                  </div>
+                </section>}
                 <div className="mt-4 flex justify-end"><div className="min-w-52 rounded-lg border-2 border-[#173452] px-4 py-3 text-left"><div className="text-xs text-slate-500">مبلغ کل خرید</div><div className="mt-1 text-lg font-black text-[#173452]">{money(viewingPurchase.total)} تومان</div></div></div>
                 {viewingPurchase.notes && <div className="mt-4 rounded-lg border border-slate-200 p-3 text-xs leading-6"><b>توضیحات: </b>{viewingPurchase.notes}</div>}
                 <div className="mt-8 grid grid-cols-2 gap-8 border-t border-slate-200 pt-4 text-center text-xs text-slate-500"><div>مهر و امضای کارگاه</div><div>امضای فروشنده</div></div>
