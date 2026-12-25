@@ -25,12 +25,74 @@ const typeLabels: Record<ItemType, string> = {
 
 const faNumber = (value: number) => new Intl.NumberFormat("fa-IR").format(value);
 
+type StarterItem = { name: string; group: string; unit: string };
+const starterItems: StarterItem[] = [
+  ...[
+    ["پروفیل فریم سفید","شاخه"],["پروفیل بازشو پنجره سفید","شاخه"],["پروفیل بازشو درب سفید","شاخه"],
+    ["پروفیل مولیون ثابت","شاخه"],["پروفیل مولیون متحرک","شاخه"],["پروفیل لنگه درب","شاخه"],
+    ["پروفیل فریم کشویی","شاخه"],["پروفیل لنگه کشویی","شاخه"],["پروفیل ریل کشویی","شاخه"],
+    ["پروفیل زهوار شیشه","شاخه"],["پروفیل اتصال فریم به فریم","شاخه"],["پروفیل کمکی و لبه‌دار","شاخه"],
+    ["پروفیل زیر فریم","شاخه"],["پروفیل مخصوص توری","شاخه"]
+  ].map(([name,unit])=>({name,unit,group:"پروفیل UPVC"})),
+  ...[
+    ["گالوانیزه تقویتی فریم","شاخه"],["گالوانیزه تقویتی بازشو","شاخه"],["گالوانیزه تقویتی مولیون","شاخه"],
+    ["گالوانیزه تقویتی مخصوص درب","شاخه"],["قوطی آهنی","شاخه"],["تسمه آهنی","شاخه"],
+    ["نبشی آهنی","شاخه"],["ورق آهنی","کیلوگرم"],["پیچ سرمته‌ای گالوانیزه","عدد"],
+    ["پیچ اتصال فریم به فریم","عدد"],["پیچ نصب","عدد"]
+  ].map(([name,unit])=>({name,unit,group:"آهن‌آلات و گالوانیزه"})),
+  ...[
+    "آینه آلومینیوم","آینه جیوه","ساده فلوت","سوپر کلیر","دودی","رفلکس دودی","رفلکس طلایی","مات (ساتینا)","مشجر"
+  ].map(model=>({name:"شیشه ۴ میلی‌متر - "+model,unit:"متر مربع",group:"شیشه خام"})),
+  ...[5,6].flatMap(mm=>["ساده فلوت","سوپر کلیر","دودی","رفلکس دودی","رفلکس طلایی","مات (ساتینا)","مشجر"].map(model=>({name:`شیشه ${mm} میلی‌متر - ${model}`,unit:"متر مربع",group:"شیشه خام"}))),
+  ...[8,10].flatMap(mm=>["ساده فلوت","سوپر کلیر","دودی","مات (ساتینا)"].map(model=>({name:`شیشه ${mm} میلی‌متر - ${model}`,unit:"متر مربع",group:"شیشه خام"}))),
+  ...[
+    ["اسپیسر آلومینیومی","شاخه"],["اسپیسر Warm Edge","شاخه"],["گوشه اسپیسر","عدد"],
+    ["رطوبت‌گیر مولکولارسیو","کیلوگرم"],["چسب بوتیل","کیلوگرم"],["چسب پلی‌سولفاید","کیلوگرم"],
+    ["چسب سیلیکون مخصوص شیشه","عدد"],["گاز آرگون","کپسول"]
+  ].map(([name,unit])=>({name,unit,group:"مواد اولیه شیشه دوجداره"})),
+  ...[
+    ["لولای پنجره","عدد"],["دستگیره پنجره","عدد"],["اسپانیولت پنجره","عدد"],["قیچی دوحالته","عدد"],
+    ["لولای دوحالته","عدد"],["زبانه قفل","عدد"],["مقابل قفل","عدد"],["محدودکننده بازشو","عدد"]
+  ].map(([name,unit])=>({name,unit,group:"یراق‌آلات پنجره لولایی"})),
+  ...[
+    ["غلطک پنجره کشویی","عدد"],["دستگیره پنجره کشویی","عدد"],["قفل پنجره کشویی","عدد"],
+    ["زبانه و چفت کشویی","عدد"],["فرچه مخصوص کشویی","متر"],["قطعات تنظیم غلطک","عدد"]
+  ].map(([name,unit])=>({name,unit,group:"یراق‌آلات پنجره کشویی"})),
+  ...[
+    ["لولای درب UPVC","عدد"],["دستگیره درب UPVC","عدد"],["قفل درب UPVC","عدد"],
+    ["مغزی قفل","عدد"],["سیلندر قفل","عدد"],["اسپانیولت درب","عدد"],["مقابل قفل درب","عدد"]
+  ].map(([name,unit])=>({name,unit,group:"یراق‌آلات درب UPVC"})),
+  ...[
+    ["لاستیک شیشه","متر"],["لاستیک فریم","متر"],["لاستیک بازشو","متر"],["لاستیک درب","متر"],
+    ["فرچه آب‌بندی کشویی","متر"],["نوار درزگیر","متر"]
+  ].map(([name,unit])=>({name,unit,group:"لاستیک و آب‌بندی"})),
+  ...[
+    ["گوشه اتصال پروفیل","عدد"],["لقمه شیشه","عدد"],["زیرشیشه‌ای","عدد"],["پد تنظیم شیشه","عدد"],
+    ["درپوش تخلیه آب","عدد"],["درپوش پروفیل","عدد"],["بست اتصال پروفیل","عدد"],["رابط اتصال فریم","عدد"],["پیچ یراق‌آلات","عدد"]
+  ].map(([name,unit])=>({name,unit,group:"اتصالات و متعلقات"})),
+  ...[
+    ["چسب PVC","عدد"],["چسب سیلیکون","عدد"],["اسپری تمیزکننده UPVC","عدد"],
+    ["اسپری روان‌کننده یراق","عدد"],["الکل صنعتی و پاک‌کننده","لیتر"],["تیغ کاتر","عدد"],
+    ["تیغه اره UPVC","عدد"],["مته مصرفی","عدد"],["صفحه برش آهن","عدد"],["گریس و روغن دستگاه","عدد"]
+  ].map(([name,unit])=>({name,unit,group:"مواد مصرفی تولید و مونتاژ"})),
+  ...[
+    ["توری پلیسه","متر مربع"],["توری ثابت","متر مربع"],["پروفیل فریم توری","شاخه"],
+    ["لولا توری","عدد"],["دستگیره توری","عدد"],["قفل توری","عدد"],["گوشه فریم توری","عدد"]
+  ].map(([name,unit])=>({name,unit,group:"توری"})),
+  ...[
+    ["فوم پلی‌یورتان","عدد"],["پیچ نصب فریم","عدد"],["رول‌پلاک","عدد"],["پلیت نصب","عدد"],
+    ["گوه و لقمه نصب","عدد"],["چسب سیلیکون نصب","عدد"],["نوار عایق نصب","متر"]
+  ].map(([name,unit])=>({name,unit,group:"اقلام نصب"}))
+];
+
+
 export default function ItemsPage() {
   const [workspaceId, setWorkspaceId] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [groups, setGroups] = useState<ItemGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
@@ -168,6 +230,39 @@ export default function ItemsPage() {
     setSaving(false);
   }
 
+
+  async function importStarterItems() {
+    if (!workspaceId) { setError("اطلاعات کارگاه در دسترس نیست."); return; }
+    if (!window.confirm("فهرست پیشنهادی مواد اولیه UPVC و شیشه دوجداره ثبت شود؟ کالاهایی که از قبل با همین نام وجود دارند، دوباره ثبت نمی‌شوند.")) return;
+    setBulkSaving(true); setError(""); setMessage("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) { setError("اتصال پایگاه داده در دسترس نیست."); setBulkSaving(false); return; }
+    const groupNames = [...new Set(starterItems.map(item => item.group))];
+    const groupIds = new Map<string,string>();
+    for (const groupName of groupNames) {
+      let group = groups.find(g => g.name.trim().toLocaleLowerCase() === groupName.toLocaleLowerCase());
+      if (!group) {
+        const { data, error: groupError } = await supabase.from("item_groups")
+          .insert({workspace_id:workspaceId,name:groupName}).select("id,name").single();
+        if (groupError || !data) { setError("ثبت گروه «"+groupName+"» انجام نشد: "+(groupError?.message ?? "خطای نامشخص")); setBulkSaving(false); return; }
+        group = data as ItemGroup;
+      }
+      groupIds.set(groupName,group.id);
+    }
+    const { data: existingRows, error: existingError } = await supabase.from("items")
+      .select("name").eq("workspace_id",workspaceId);
+    if (existingError) { setError("بررسی کالاهای موجود انجام نشد: "+existingError.message); setBulkSaving(false); return; }
+    const existingNames = new Set((existingRows ?? []).map((row:any)=>String(row.name).trim().toLocaleLowerCase()));
+    const missing = starterItems.filter(item=>!existingNames.has(item.name.trim().toLocaleLowerCase()));
+    if (missing.length) {
+      const rows = missing.map(item=>({workspace_id:workspaceId,name:item.name,item_type:"material",unit:item.unit,group_id:groupIds.get(item.group) ?? null,is_active:true}));
+      const { error: insertError } = await supabase.from("items").insert(rows);
+      if (insertError) { setError("ثبت گروهی کالاها انجام نشد: "+insertError.message); setBulkSaving(false); return; }
+    }
+    setMessage(missing.length ? faNumber(missing.length)+" قلم جدید ثبت شد؛ "+faNumber(starterItems.length-missing.length)+" قلم تکراری از قبل وجود داشت." : "تمام اقلام پیشنهادی از قبل ثبت شده بودند.");
+    await loadData(); setBulkSaving(false);
+  }
+
   async function toggleActive(item: Item) {
     const action = item.is_active ? "غیرفعال شود" : "فعال شود";
     if (!window.confirm("«" + item.name + "» " + action + "؟")) return;
@@ -204,10 +299,16 @@ export default function ItemsPage() {
           <h1 className="text-xl font-black text-[#173452]">کالاها و خدمات</h1>
           <p className="mt-1 text-xs text-slate-500">فهرست مرکزی کالاها، مواد اولیه و خدمات کارگاه</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={bulkSaving || loading} onClick={() => void importStarterItems()}
+          className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-3 text-xs font-bold text-blue-800 disabled:opacity-50">
+          {bulkSaving ? "در حال ثبت گروهی..." : "ثبت گروهی فهرست پایه"}
+        </button>
         <button type="button" onClick={() => { resetForm(); setShowForm(true); setError(""); setMessage(""); }}
           className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white shadow-sm">
           + ثبت کالای جدید
         </button>
+        </div>
       </div>
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
