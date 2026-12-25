@@ -8,6 +8,7 @@ type Item = { id: string; name: string; unit: string };
 type Movement = {
   id: string;
   item_id: string;
+  order_id: string | null;
   quantity: number;
   unit: string;
   occurred_at: string;
@@ -137,7 +138,7 @@ export default function InventoryPage() {
     setWorkspaceId(currentWorkspaceId);
     const [itemResult, movementResult] = await Promise.all([
       supabase.from("items").select("id, name, unit").eq("workspace_id", currentWorkspaceId).eq("is_active", true).order("name"),
-      supabase.from("stock_movements").select("id, item_id, quantity, unit, occurred_at, notes, movement_type").eq("workspace_id", currentWorkspaceId).order("occurred_at", { ascending: false }),
+      supabase.from("stock_movements").select("id, item_id, order_id, quantity, unit, occurred_at, notes, movement_type").eq("workspace_id", currentWorkspaceId).order("occurred_at", { ascending: false }),
     ]);
     if (itemResult.error) { setError("دریافت کالاها انجام نشد: " + itemResult.error.message); setLoading(false); return; }
     if (movementResult.error) { setError("دریافت رسیدهای انبار انجام نشد: " + movementResult.error.message); setLoading(false); return; }
@@ -268,6 +269,17 @@ export default function InventoryPage() {
     if (!Number.isFinite(amount) || amount <= 0) { setError("مقدار باید بیشتر از صفر باشد."); return; }
     if (!movementEditDate) { setError("تاریخ گردش کالا را انتخاب کن."); return; }
     const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
+    if (editingMovement.movement_type === "receipt" && editingMovement.order_id) {
+      const [{ data: orderLines, error: linesError }, { data: otherReceipts, error: receiptsError }] = await Promise.all([
+        supabase.from("order_lines").select("quantity").eq("order_id", editingMovement.order_id).eq("item_id", editingMovement.item_id),
+        supabase.from("stock_movements").select("quantity").eq("workspace_id", workspaceId).eq("order_id", editingMovement.order_id).eq("item_id", editingMovement.item_id).eq("movement_type", "receipt").neq("id", editingMovement.id),
+      ]);
+      if (linesError || receiptsError) { setError("بررسی مانده سفارش خرید انجام نشد: " + (linesError?.message ?? receiptsError?.message)); return; }
+      const ordered = (orderLines ?? []).reduce((sum, row) => sum + Number(row.quantity), 0);
+      const alreadyReceived = (otherReceipts ?? []).reduce((sum, row) => sum + Number(row.quantity), 0);
+      const remaining = Math.max(0, ordered - alreadyReceived);
+      if (amount > remaining) { setError("مقدار رسید از مانده سفارش خرید بیشتر است. حداکثر مقدار مجاز: " + faNumber(remaining)); return; }
+    }
     const marker = editingMovement.movement_type === "adjustment" ? ((editingMovement.notes ?? "").startsWith("__karno_count_increase__") ? "__karno_count_increase__" : (editingMovement.notes ?? "").startsWith("__karno_count_decrease__") ? "__karno_count_decrease__" : "") : "";
     const notesValue = marker ? marker + (movementEditNotes.trim() ? " " + movementEditNotes.trim() : "") : (movementEditNotes.trim() || null);
     setSaving(true);
