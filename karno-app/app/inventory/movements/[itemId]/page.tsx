@@ -1,0 +1,140 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type Item = { id: string; name: string; unit: string };
+type Movement = {
+  id: string;
+  item_id: string;
+  order_id: string | null;
+  quantity: number;
+  unit: string;
+  occurred_at: string;
+  notes: string | null;
+  movement_type: "receipt" | "consumption" | "adjustment" | "return" | "waste";
+};
+
+const numberFa = (value: number) => new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 3 }).format(value || 0);
+const dateFa = (value: string) => new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "long", day: "numeric" }).format(new Date(value));
+const timeFa = (value: string) => new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+const labels: Record<Movement["movement_type"], string> = {
+  receipt: "ورود به انبار",
+  consumption: "خروج از انبار",
+  adjustment: "اصلاح موجودی",
+  return: "برگشت به انبار",
+  waste: "ضایعات",
+};
+
+function movementInfo(row: Movement) {
+  const increase = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__");
+  const decrease = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__");
+  const positive = row.movement_type === "receipt" || row.movement_type === "return" || increase;
+  const negative = row.movement_type === "consumption" || row.movement_type === "waste" || decrease;
+  const title = row.movement_type === "adjustment"
+    ? increase ? "افزایش موجودی · انبارگردانی" : decrease ? "کاهش موجودی · انبارگردانی" : "اصلاح موجودی"
+    : labels[row.movement_type];
+  const note = (row.notes ?? "").replace(/^__karno_count_(increase|decrease)__\\s*/, "").trim();
+  return { positive, negative, title, note };
+}
+
+export default function ItemMovementHistoryPage() {
+  const params = useParams<{ itemId: string }>();
+  const itemId = params.itemId;
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [item, setItem] = useState<Item | null>(null);
+  const [movements, setMovements] = useState<Movement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadHistory = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) { setError("اتصال پایگاه داده تنظیم نشده است."); setLoading(false); return; }
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) { setError("برای مشاهده گردش کالا ابتدا وارد حساب کاربری شو."); setLoading(false); return; }
+    const { data: memberships, error: memberError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", userData.user.id).limit(1);
+    const currentWorkspace = memberships?.[0]?.workspace_id;
+    if (memberError || !currentWorkspace) { setError("اطلاعات کارگاه دریافت نشد."); setLoading(false); return; }
+    setWorkspaceId(currentWorkspace);
+    const [{ data: itemData, error: itemError }, { data: movementData, error: movementError }] = await Promise.all([
+      supabase.from("items").select("id, name, unit").eq("id", itemId).eq("workspace_id", currentWorkspace).maybeSingle(),
+      supabase.from("stock_movements").select("id, item_id, order_id, quantity, unit, occurred_at, notes, movement_type").eq("workspace_id", currentWorkspace).eq("item_id", itemId).order("occurred_at", { ascending: false }),
+    ]);
+    if (itemError || !itemData) { setError("کالای موردنظر پیدا نشد یا دسترسی به آن وجود ندارد."); setLoading(false); return; }
+    if (movementError) { setError("دریافت سوابق گردش کالا انجام نشد: " + movementError.message); setLoading(false); return; }
+    setItem(itemData as Item);
+    setMovements((movementData ?? []) as Movement[]);
+    setLoading(false);
+  }, [itemId]);
+
+  useEffect(() => { loadHistory(); }, [loadHistory]);
+
+  const totals = useMemo(() => movements.reduce((result, row) => {
+    const info = movementInfo(row);
+    if (info.positive) result.incoming += Number(row.quantity);
+    if (info.negative) result.outgoing += Number(row.quantity);
+    return result;
+  }, { incoming: 0, outgoing: 0 }), [movements]);
+  const balance = totals.incoming - totals.outgoing;
+
+  async function deleteMovement(row: Movement) {
+    const info = movementInfo(row);
+    const warning = row.order_id && row.movement_type === "receipt"
+      ? "این رسید به سفارش خرید متصل است. با حذف آن، موجودی انبار و مقدار تحویل‌شده سفارش خرید هر دو کاهش می‌یابند. حذف شود؟"
+      : "این سابقه گردش حذف شود؟ موجودی کالا بر اساس سوابق باقی‌مانده دوباره محاسبه می‌شود.";
+    if (!window.confirm(warning)) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) return;
+    const { error: deleteError } = await supabase.from("stock_movements").delete().eq("id", row.id).eq("workspace_id", workspaceId);
+    if (deleteError) { setError("حذف سابقه انجام نشد: " + deleteError.message); return; }
+    await loadHistory();
+  }
+
+  return <main dir="rtl" className="min-h-screen bg-[#f3f6fb] px-3 py-5 text-[#26364b] sm:px-6 sm:py-7">
+    <div className="mx-auto max-w-4xl">
+      <Link href="/inventory" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-[#2871ca] shadow-sm transition hover:border-blue-200 hover:bg-blue-50">→ بازگشت به انبار</Link>
+      {loading ? <div className="mt-5 rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">در حال دریافت گردش کالا...</div> : error ? <div role="alert" className="mt-5 rounded-2xl border border-red-100 bg-red-50 p-5 text-sm text-red-700">{error}</div> : item && <>
+        <section className="relative mt-5 overflow-hidden rounded-3xl bg-gradient-to-br from-[#102d4c] via-[#17466f] to-[#2871ca] p-5 text-white shadow-lg sm:p-7">
+          <div className="absolute -left-10 -top-14 h-44 w-44 rounded-full border-[24px] border-white/5" />
+          <div className="relative">
+            <div className="flex items-center gap-2 text-xs font-semibold text-blue-100"><span className="rounded-lg bg-white/10 px-2.5 py-1.5">انبار</span><span>گردش تفصیلی کالا</span></div>
+            <h1 className="mt-4 text-2xl font-black sm:text-3xl">{item.name}</h1>
+            <p className="mt-2 text-xs text-blue-100">گزارش کامل ورود، خروج، برگشت و اصلاح موجودی</p>
+            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-2xl border border-white/10 bg-white/10 p-3"><div className="text-[10px] text-blue-100">موجودی فعلی</div><div className="mt-2 text-xl font-black">{numberFa(balance)} <small className="text-xs font-medium">{item.unit}</small></div></div>
+              <div className="rounded-2xl border border-white/10 bg-white/10 p-3"><div className="text-[10px] text-blue-100">مجموع ورود و برگشت</div><div className="mt-2 text-lg font-black text-emerald-200">{numberFa(totals.incoming)} <small className="text-xs">{item.unit}</small></div></div>
+              <div className="rounded-2xl border border-white/10 bg-white/10 p-3"><div className="text-[10px] text-blue-100">مجموع خروج و کسری</div><div className="mt-2 text-lg font-black text-amber-200">{numberFa(totals.outgoing)} <small className="text-xs">{item.unit}</small></div></div>
+              <div className="rounded-2xl border border-white/10 bg-white/10 p-3"><div className="text-[10px] text-blue-100">تعداد سوابق</div><div className="mt-2 text-xl font-black">{numberFa(movements.length)} <small className="text-xs font-medium">مورد</small></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-100 pb-4">
+            <div><h2 className="text-base font-black text-[#173452]">ریز گردش کالا</h2><p className="mt-1 text-[11px] text-slate-400">سوابق به ترتیب جدیدترین تاریخ و ساعت</p></div>
+            <span className="rounded-full bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700">{numberFa(movements.length)} سابقه</span>
+          </div>
+          {movements.length === 0 ? <p className="py-12 text-center text-sm text-slate-400">هنوز هیچ گردش ثبت‌شده‌ای برای این کالا وجود ندارد.</p> : <div className="relative mt-4">
+            <div className="absolute bottom-5 right-[17px] top-5 w-px bg-slate-200" />
+            <div className="space-y-3">
+              {movements.map((row) => {
+                const info = movementInfo(row);
+                return <article key={row.id} className="relative rounded-2xl border border-slate-100 bg-white p-4 pr-11 shadow-sm transition hover:border-blue-100 hover:shadow-md">
+                  <span className={"absolute right-2.5 top-5 flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-white " + (info.positive ? "bg-emerald-500" : info.negative ? "bg-amber-500" : "bg-slate-400")} />
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1"><h3 className="text-sm font-black text-[#173452]">{info.title}</h3><p className="mt-1 text-[11px] text-slate-400">{dateFa(row.occurred_at)} <span className="mx-1">·</span> ساعت {timeFa(row.occurred_at)}</p>{info.note && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs leading-6 text-slate-600">{info.note}</p>}</div>
+                    <div className="flex items-center gap-2"><strong className={"rounded-xl px-3 py-2 text-sm font-black " + (info.positive ? "bg-emerald-50 text-emerald-700" : info.negative ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-700")}>{info.positive ? "+" : info.negative ? "−" : ""}{numberFa(Number(row.quantity))} {row.unit}</strong><button type="button" onClick={() => deleteMovement(row)} className="rounded-lg border border-red-100 px-2.5 py-2 text-[10px] font-semibold text-red-600 hover:bg-red-50">حذف</button></div>
+                  </div>
+                </article>;
+              })}
+            </div>
+          </div>}
+        </section>
+      </>}
+    </div>
+  </main>;
+}
