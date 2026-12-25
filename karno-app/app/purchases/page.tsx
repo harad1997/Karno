@@ -17,6 +17,7 @@ type PurchaseLine = {
   height: string;
   unitPrice: string;
 };
+type ReceiptDraft = { itemId: string; name: string; unit: string; ordered: number; received: number; quantity: string };
 type Purchase = {
   id: string;
   order_number: string;
@@ -187,6 +188,9 @@ export default function PurchasesPage() {
   const [viewLoading, setViewLoading] = useState(false);
   const purchaseInvoiceRef = useRef<HTMLDivElement>(null);
   const [imageSaving, setImageSaving] = useState(false);
+  const [receiptOrder, setReceiptOrder] = useState<Purchase | null>(null);
+  const [receiptDrafts, setReceiptDrafts] = useState<ReceiptDraft[]>([]);
+  const [receiptLoading, setReceiptLoading] = useState(false);
 
   const loadData = useCallback(async () => {
     setError("");
@@ -331,6 +335,56 @@ export default function PurchasesPage() {
     setNextKey((savedLines?.length ?? 0) + 1);
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function openReceiptForm(order: Purchase) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setError(""); setMessage(""); setReceiptOrder(order); setReceiptDrafts([]); setReceiptLoading(true);
+    const [{ data: orderLines, error: lineError }, { data: movements, error: movementError }] = await Promise.all([
+      supabase.from("order_lines").select("item_id, description, quantity, unit").eq("order_id", order.id),
+      supabase.from("stock_movements").select("item_id, quantity").eq("workspace_id", workspaceId).eq("order_id", order.id).eq("movement_type", "receipt"),
+    ]);
+    if (lineError || movementError) {
+      setError("دریافت اطلاعات رسید سفارش انجام نشد: " + (lineError?.message ?? movementError?.message ?? "خطای نامشخص"));
+      setReceiptOrder(null); setReceiptLoading(false); return;
+    }
+    const grouped = new Map<string, ReceiptDraft>();
+    for (const line of orderLines ?? []) {
+      if (!line.item_id) continue;
+      const existing = grouped.get(line.item_id);
+      if (existing) existing.ordered += Number(line.quantity);
+      else grouped.set(line.item_id, { itemId: line.item_id, name: line.description, unit: line.unit, ordered: Number(line.quantity), received: 0, quantity: "" });
+    }
+    for (const movement of movements ?? []) {
+      const row = grouped.get(movement.item_id);
+      if (row) row.received += Number(movement.quantity);
+    }
+    setReceiptDrafts([...grouped.values()].map((row) => ({ ...row, quantity: String(Math.max(0, row.ordered - row.received)) })));
+    setReceiptLoading(false);
+  }
+
+  async function savePurchaseReceipt(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!receiptOrder || !workspaceId) return;
+    setError(""); setMessage("");
+    const prepared = receiptDrafts.map((row) => ({ ...row, amount: numberValue(row.quantity) }));
+    if (prepared.some((row) => !Number.isFinite(row.amount) || row.amount < 0 || row.amount > Math.max(0, row.ordered - row.received))) {
+      setError("مقدار رسید باید صفر یا بیشتر باشد و از مانده سفارش بیشتر نشود."); return;
+    }
+    const receiving = prepared.filter((row) => row.amount > 0);
+    if (!receiving.length) { setError("حداقل مقدار یک کالا را برای ثبت رسید وارد کن."); return; }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setSaving(true);
+    const { error: insertError } = await supabase.from("stock_movements").insert(receiving.map((row) => ({
+      workspace_id: workspaceId, item_id: row.itemId, order_id: receiptOrder.id,
+      movement_type: "receipt", quantity: row.amount, unit: row.unit,
+      occurred_at: new Date().toISOString(), notes: "رسید سفارش خرید " + receiptOrder.order_number,
+    })));
+    if (insertError) { setError("ثبت رسید انبار انجام نشد: " + insertError.message); setSaving(false); return; }
+    setMessage("رسید انبار ثبت شد و موجودی کالاها افزایش یافت.");
+    setReceiptOrder(null); setReceiptDrafts([]); await loadData(); setSaving(false);
   }
 
   async function updatePurchaseStage(order: Purchase, production_stage: string) {
@@ -609,6 +663,17 @@ export default function PurchasesPage() {
             </section>
           </div>
         )}
+        {receiptOrder && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-3" onClick={() => !saving && setReceiptOrder(null)}>
+          <section role="dialog" aria-modal="true" className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-black text-[#173452]">ثبت رسید انبار</h2><p className="mt-1 text-xs text-slate-500">سفارش خرید {receiptOrder.order_number} · فقط مقدار واقعاً تحویل‌شده را ثبت کن.</p></div><button type="button" onClick={() => setReceiptOrder(null)} className="rounded-lg px-2 py-1 text-slate-500">✕</button></div>
+            {receiptLoading ? <p className="py-8 text-center text-xs text-slate-400">در حال بررسی مقدار سفارش و رسیدهای قبلی...</p> : receiptDrafts.length === 0 ? <div className="mt-4 rounded-xl bg-amber-50 p-4 text-xs leading-6 text-amber-800">اقلام این سفارش به فهرست مرکزی کالاها متصل نیستند. ابتدا سفارش را ویرایش کن و برای هر ردیف، کالا را از فهرست مرکزی انتخاب و ذخیره کن.</div> : <form onSubmit={savePurchaseReceipt} className="mt-4 space-y-3">
+              {receiptDrafts.map((row) => <div key={row.itemId} className="rounded-xl border border-slate-200 p-3"><div className="text-sm font-bold text-[#173452]">{row.name}</div><div className="mt-1 text-[11px] text-slate-500">سفارش: {money(row.ordered)} {row.unit} · قبلاً تحویل‌شده: {money(row.received)} {row.unit} · مانده: {money(Math.max(0, row.ordered-row.received))} {row.unit}</div><label className="mt-3 block text-xs font-semibold text-slate-600">مقدار تحویل‌شده در این مرحله<input inputMode="decimal" value={row.quantity} onChange={(event) => setReceiptDrafts((current) => current.map((item) => item.itemId === row.itemId ? { ...item, quantity: event.target.value } : item))} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label></div>)}
+              {receiptDrafts.every((row) => row.ordered <= row.received) && <p className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700">تمام مقدار سفارش قبلاً رسید انبار شده است؛ ثبت مجدد امکان‌پذیر نیست.</p>}
+              <div className="flex flex-wrap gap-2 pt-2"><button type="submit" disabled={saving || receiptDrafts.every((row) => row.ordered <= row.received)} className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving ? "در حال ثبت..." : "تأیید و ثبت رسید انبار"}</button><button type="button" onClick={() => setReceiptOrder(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-600">انصراف</button></div>
+            </form>}
+          </section>
+        </div>}
+
         <style jsx global>{`@media print {
           @page { size: A4 portrait; margin: 10mm; }
           body * { visibility: hidden !important; }
@@ -661,6 +726,7 @@ export default function PurchasesPage() {
                         className="max-w-[112px] rounded-lg border border-slate-200 bg-white px-2 py-2 text-[10px] font-semibold text-[#173452] outline-none focus:border-blue-500">
                         {productionStages.map((stage) => <option key={stage.value} value={stage.value}>{stage.label}</option>)}
                       </select>
+                      {order.production_stage === "received" && <button type="button" onClick={() => void openReceiptForm(order)} className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] font-bold text-emerald-700">ثبت رسید انبار</button>}
                       <button type="button" onClick={() => viewPurchase(order)} className="rounded-lg border border-slate-200 px-2.5 py-2 text-[11px] font-semibold text-slate-700">نمایش</button>
                       <button type="button" onClick={() => editPurchase(order)} className="rounded-lg border border-blue-200 px-2.5 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button>
                       <button type="button" onClick={() => deletePurchase(order.id)} className="rounded-lg border border-red-200 px-2.5 py-2 text-[11px] font-semibold text-red-600">حذف</button>
