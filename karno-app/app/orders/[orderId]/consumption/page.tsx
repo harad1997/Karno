@@ -134,6 +134,26 @@ export default function OrderConsumptionPage() {
     setMaterials(current => ({ ...current, [lineId]: (current[lineId] ?? []).filter(row => row.key !== key) }));
   }
 
+  async function deleteMaterials(line: OrderLine) {
+    if (!window.confirm("تمام مصرف‌ها و ضایعات ثبت‌شده برای «" + line.description + "» حذف شوند؟ موجودی انبار به همان میزان برمی‌گردد.")) return;
+    setError(""); setMessage("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || !workspaceId) { setError("اتصال پایگاه داده یا کارگاه در دسترس نیست."); return; }
+    setSavingLineId(line.id);
+    const { error: deleteError } = await supabase.rpc("save_order_line_materials", {
+      p_order_line_id: line.id,
+      p_materials: [],
+    });
+    if (deleteError) {
+      setError("حذف مصرف مواد انجام نشد: " + deleteError.message);
+      setSavingLineId("");
+      return;
+    }
+    setMessage("ثبت مصرف «" + line.description + "» حذف شد و موجودی انبار برگشت داده شد.");
+    await loadData();
+    setSavingLineId("");
+  }
+
   async function saveMaterials(line: OrderLine) {
     setError(""); setMessage("");
     const rows = materials[line.id] ?? [];
@@ -204,10 +224,13 @@ export default function OrderConsumptionPage() {
         <div className="mt-5 space-y-4">
           {lines.map((line, index) => {
             const rows = materials[line.id] ?? [];
+            const hasSavedUsage = movements.some(row => row.order_line_id === line.id &&
+              (row.movement_type === "consumption" || row.movement_type === "waste"));
             return <section key={line.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
                 <div><div className="text-[11px] font-semibold text-slate-400">محصول {fa(index + 1)}</div><h2 className="mt-1 text-base font-black text-[#173452]">{line.description}</h2>
                   <p className="mt-1 text-xs text-slate-500">تعداد سفارش: {fa(Number(line.quantity))} {line.unit}{line.width_mm || line.height_mm ? " · ابعاد: " + (line.width_mm ?? "—") + " × " + (line.height_mm ?? "—") + " میلی‌متر" : ""}</p>
+                  <p className={hasSavedUsage ? "mt-2 text-xs font-bold text-emerald-700" : "mt-2 text-xs text-slate-400"}>{hasSavedUsage ? "مصرف مواد این محصول ثبت شده است؛ مقادیر زیر قابل مشاهده و ویرایش‌اند." : "هنوز مصرفی برای این محصول ثبت نشده است."}</p>
                 </div>
                 <button type="button" disabled={!paymentReceived} onClick={() => addMaterial(line.id)} className="rounded-xl border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 disabled:opacity-40">+ افزودن ماده</button>
               </div>
@@ -237,9 +260,12 @@ export default function OrderConsumptionPage() {
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                 <span className="text-[11px] text-slate-400">مواد این محصول مستقل از سایر محصولات ذخیره می‌شود.</span>
-                <button type="button" disabled={!paymentReceived || savingLineId === line.id} onClick={() => saveMaterials(line)} className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white disabled:opacity-40">
-                  {savingLineId === line.id ? "در حال ثبت..." : "ثبت مصرف این محصول"}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  {hasSavedUsage && <button type="button" disabled={!paymentReceived || savingLineId === line.id} onClick={() => deleteMaterials(line)} className="rounded-xl border border-red-200 px-4 py-3 text-xs font-bold text-red-600 disabled:opacity-40">حذف ثبت مصرف</button>}
+                  <button type="button" disabled={!paymentReceived || savingLineId === line.id} onClick={() => saveMaterials(line)} className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white disabled:opacity-40">
+                    {savingLineId === line.id ? "در حال ثبت..." : hasSavedUsage ? "ذخیره ویرایش‌ها" : "ثبت مصرف این محصول"}
+                  </button>
+                </div>
               </div>
             </section>;
           })}
