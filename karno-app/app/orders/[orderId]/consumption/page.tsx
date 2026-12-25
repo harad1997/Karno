@@ -154,6 +154,10 @@ export default function OrderConsumptionPage() {
       waste: numeric(row.waste || "0"),
       notes: row.notes.trim(),
     }));
+    const hasPreviousUsage = movements.some(row => row.order_line_id === line.id &&
+      (row.movement_type === "consumption" || row.movement_type === "waste"));
+    if (payload.length === 0 && hasPreviousUsage &&
+      !window.confirm("همه سوابق مصرف و ضایعات این محصول حذف شوند و موجودی انبار به همان میزان برگردد؟")) return;
     if (payload.some(row => row.consumed + row.waste <= 0)) {
       setError("برای هر کالای انتخاب‌شده، مقدار مصرف یا ضایعات را وارد کن."); return;
     }
