@@ -278,7 +278,7 @@ export default function InventoryPage() {
   }
   function openMovementEdit(row: Movement) {
     setEditingMovement(row); setMovementEditQuantity(String(row.quantity)); setMovementEditDate(row.occurred_at.slice(0, 10));
-    setMovementEditNotes(row.movement_type === "adjustment" ? (row.notes ?? "").replace(/^__karno_count_(increase|decrease)__\\s*/, "") : (row.notes ?? ""));
+    setMovementEditNotes(row.movement_type === "adjustment" ? (row.notes ?? "").replace(/^__karno_count_(increase|decrease)__\s*/, "") : (row.notes ?? ""));
     setError(""); setMessage("");
   }
 
