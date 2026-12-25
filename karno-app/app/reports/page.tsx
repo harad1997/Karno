@@ -81,10 +81,9 @@ function getPeriodRange(period: Period) {
   return { from: jalaliToIso(p.year + "/" + month + "/1") ?? today, to: today };
 }
 function addressRegion(address: string | null) {
-  if (!address?.trim()) return "آدرس ثبت نشده";
-  const parts = address.split(/[،,\\n]/).map(s => s.trim()).filter(Boolean);
-  if (parts.length > 1 && /بندرعباس|بندر عباس/i.test(parts[0])) return parts[1];
-  return parts[0] || "آدرس ثبت نشده";
+  if (!address?.trim()) return "شهر / روستا ثبت نشده";
+  // در گزارش منطقه، کل مقدار فیلد آدرس به‌عنوان نام شهر یا روستا در نظر گرفته می‌شود.
+  return address.trim().replace(/\\s+/g, " ");
 }
 
 export default function ReportsPage() {
