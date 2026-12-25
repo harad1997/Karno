@@ -423,7 +423,7 @@ export default function InventoryPage() {
             <p className="mt-2 text-xs text-slate-500">{editingMovement.item_name} · {movementLabels[editingMovement.movement_type]}</p>
             <form onSubmit={saveMovementEdit} className="mt-4 space-y-3">
               <label className="block text-xs font-semibold text-slate-600">مقدار ({editingMovement.unit})<input required inputMode="decimal" value={movementEditQuantity} onChange={(e) => setMovementEditQuantity(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
-              <label className="block text-xs font-semibold text-slate-600">تاریخ<input required type="date" value={movementEditDate} onChange={(e) => setMovementEditDate(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+              <label className="block text-xs font-semibold text-slate-600">تاریخ<JalaliDatePicker value={movementEditDate} onChange={setMovementEditDate} /></label>
               <label className="block text-xs font-semibold text-slate-600">توضیحات<input value={movementEditNotes} onChange={(e) => setMovementEditNotes(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
               <div className="flex gap-2 pt-2"><button disabled={saving} type="submit" className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving ? "در حال ذخیره..." : "ذخیره تغییرات"}</button><button type="button" onClick={() => setEditingMovement(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-600">انصراف</button></div>
             </form>
