@@ -156,6 +156,10 @@ function JalaliDatePicker({ value, onChange, placeholder = "انتخاب تار�
 }
 
 const money = (value: number) => new Intl.NumberFormat("fa-IR").format(value || 0);
+const formatMoneyInput = (value: string) => {
+  const normalized = value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/[^0-9]/g, "");
+  return normalized ? new Intl.NumberFormat("fa-IR").format(Number(normalized)) : "";
+};
 const solarDate = (value: string) => {
   if (!value) return "—";
   const [year, month, day] = value.split("-").map(Number);
@@ -530,7 +534,7 @@ export default function OrdersPage() {
                         </label>
                         <label className="text-xs font-semibold text-slate-600">
                           قیمت واحد (تومان)
-                          <input inputMode="numeric" value={line.unitPrice} onChange={(event) => updateLine(line.key, "unitPrice", event.target.value)} placeholder="مثلاً ۱۵۰۰۰۰۰"
+                          <input inputMode="numeric" value={line.unitPrice} onChange={(event) => updateLine(line.key, "unitPrice", formatMoneyInput(event.target.value))} placeholder="مثلاً ۱۵۰۰۰۰۰"
                             className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500" />
                         </label>
                       </div>
