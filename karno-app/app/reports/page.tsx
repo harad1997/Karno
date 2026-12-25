@@ -6,8 +6,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 type OrderRow = { id: string; order_number: string; order_type: "sale" | "purchase"; order_date: string; total: number; status: string | null; production_stage: string | null; contact_id: string | null };
 type ContactRow = { id: string; name: string; address: string | null };
 type PaymentRow = { id: string; direction: "received" | "paid"; amount: number; paid_at: string };
-type MovementRow = { id: string; item_id: string; movement_type: string; quantity: number; occurred_at: string; notes: string | null };
-type LineRow = { order_id: string; description: string; quantity: number };
+type MovementRow = { id: string; item_id: string; order_id: string | null; movement_type: string; quantity: number; occurred_at: string; notes: string | null };
+type LineRow = { order_id: string; item_id: string | null; description: string; quantity: number; unit_price: number };
 type ExpenseRow = { id: string; title: string; category: string; amount: number; occurred_at: string };
 
 type Period = "day" | "week" | "month" | "quarter" | "year" | "custom";
@@ -116,8 +116,8 @@ export default function ReportsPage() {
       supabase.from("orders").select("id,order_number,order_type,order_date,total,status,production_stage,contact_id").eq("workspace_id", currentWorkspace).order("order_date", { ascending: false }),
       supabase.from("contacts").select("id,name,address").eq("workspace_id", currentWorkspace),
       supabase.from("payments").select("id,direction,amount,paid_at").eq("workspace_id", currentWorkspace).order("paid_at", { ascending: false }),
-      supabase.from("stock_movements").select("id,item_id,movement_type,quantity,occurred_at,notes").eq("workspace_id", currentWorkspace).order("occurred_at", { ascending: false }),
-      supabase.from("order_lines").select("order_id,description,quantity"),
+      supabase.from("stock_movements").select("id,item_id,order_id,movement_type,quantity,occurred_at,notes").eq("workspace_id", currentWorkspace).order("occurred_at", { ascending: false }),
+      supabase.from("order_lines").select("order_id,item_id,description,quantity,unit_price"),
       supabase.from("expenses").select("id,title,category,amount,occurred_at").eq("workspace_id", currentWorkspace).order("occurred_at", { ascending: false }),
     ]);
     const failed = orderResult.error || contactResult.error || paymentResult.error || movementResult.error || lineResult.error || expenseResult.error;
@@ -174,7 +174,33 @@ export default function ReportsPage() {
     const incoming = periodMovements.filter(m => m.movement_type === "receipt" || m.movement_type === "return").reduce((s,m) => s + Number(m.quantity),0);
     const outgoing = periodMovements.filter(m => m.movement_type === "consumption" || m.movement_type === "waste").reduce((s,m) => s + Number(m.quantity),0);
     const countAdjustments = periodMovements.filter(m => m.movement_type === "adjustment").length;
-    return { sales, purchases, salesTotal, purchaseTotal, received, paid, expensesTotal, periodExpenses, expenseCategories, regions, stages: [...stages.entries()].map(([key,count])=>({name:stageNames[key] ?? key,count})), topProducts, incoming, outgoing, countAdjustments, periodPayments, periodMovements };
+    const purchaseOrderIds = new Set(activeOrders.filter(o => o.order_type === "purchase").map(o => o.id));
+    const purchaseLinesByOrderItem = new Map<string, LineRow[]>();
+    lines.filter(line => line.item_id && purchaseOrderIds.has(line.order_id)).forEach(line => {
+      const key = line.order_id + ":" + line.item_id;
+      purchaseLinesByOrderItem.set(key, [...(purchaseLinesByOrderItem.get(key) ?? []), line]);
+    });
+    const allPricedReceipts = movements.filter(m => m.movement_type === "receipt" && m.order_id && purchaseOrderIds.has(m.order_id)).map(m => {
+      const matched = purchaseLinesByOrderItem.get(m.order_id + ":" + m.item_id) ?? [];
+      const orderedQty = matched.reduce((sum, line) => sum + Number(line.quantity), 0);
+      const unitCost = orderedQty > 0 ? matched.reduce((sum, line) => sum + Number(line.quantity) * Number(line.unit_price), 0) / orderedQty : 0;
+      return { ...m, unitCost };
+    }).filter(m => m.unitCost > 0);
+    const orderMaterialCosts = new Map<string, number>();
+    let uncostedConsumptionCount = 0;
+    const linkedConsumptions = periodMovements.filter(m => m.movement_type === "consumption" && m.order_id && sales.some(o => o.id === m.order_id));
+    linkedConsumptions.forEach(consumption => {
+      const priorReceipts = allPricedReceipts.filter(receipt => receipt.item_id === consumption.item_id && receipt.occurred_at <= consumption.occurred_at);
+      const qty = priorReceipts.reduce((sum, receipt) => sum + Number(receipt.quantity), 0);
+      const value = priorReceipts.reduce((sum, receipt) => sum + Number(receipt.quantity) * receipt.unitCost, 0);
+      if (!qty || !value) { uncostedConsumptionCount += 1; return; }
+      const cost = Number(consumption.quantity) * value / qty;
+      orderMaterialCosts.set(consumption.order_id as string, (orderMaterialCosts.get(consumption.order_id as string) ?? 0) + cost);
+    });
+    const unlinkedConsumptionCount = periodMovements.filter(m => m.movement_type === "consumption" && !m.order_id).length;
+    const materialCostTotal = [...orderMaterialCosts.values()].reduce((sum, value) => sum + value, 0);
+    const orderMaterialCostRows = [...orderMaterialCosts.entries()].map(([orderId, amount]) => ({ orderNumber: activeOrders.find(o => o.id === orderId)?.order_number ?? "—", amount })).sort((a,b) => b.amount - a.amount).slice(0,5);
+    return { sales, purchases, salesTotal, purchaseTotal, received, paid, expensesTotal, periodExpenses, expenseCategories, regions, stages: [...stages.entries()].map(([key,count])=>({name:stageNames[key] ?? key,count})), topProducts, incoming, outgoing, countAdjustments, periodPayments, periodMovements, materialCostTotal, orderMaterialCostRows, uncostedConsumptionCount, unlinkedConsumptionCount };
   }, [orders, contacts, payments, movements, lines, expenses, fromDate, toDate]);
 
   const maxRegion = Math.max(1, ...report.regions.map(r => r.count));
@@ -217,6 +243,13 @@ export default function ReportsPage() {
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="font-black text-[#173452]">بهای مواد مصرف‌شده در سفارش‌ها</h2>
+          <p className="mt-1 text-xs text-slate-500">برآورد بر اساس حواله‌های خروج متصل به سفارش و میانگین بهای خریدهای ثبت‌شده تا تاریخ مصرف</p>
+          <div className="mt-3 text-2xl font-black text-[#173e68]">{faMoney(report.materialCostTotal)} <span className="text-xs font-semibold">تومان</span></div>
+          {report.orderMaterialCostRows.length ? <div className="mt-3 divide-y divide-slate-100">{report.orderMaterialCostRows.map(row => <div key={row.orderNumber} className="flex items-center justify-between gap-3 py-2 text-sm"><span className="font-semibold text-slate-700">{row.orderNumber}</span><b>{faMoney(row.amount)} تومان</b></div>)}</div> : <Empty text="برای این بازه حواله مصرف متصل به سفارش فروش و دارای بهای خرید پیدا نشد." />}
+          {(report.uncostedConsumptionCount > 0 || report.unlinkedConsumptionCount > 0) && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">برای {faCount(report.uncostedConsumptionCount)} حواله، بهای خرید قابل محاسبه نبود و {faCount(report.unlinkedConsumptionCount)} حواله نیز به سفارش فروش متصل نیست. این موارد در جمع بالا لحاظ نشده‌اند.</p>}
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="font-black text-[#173452]">جزئیات هزینه‌های کارگاه</h2><p className="mt-1 text-xs text-slate-500">هزینه‌های ثبت‌شده در بازه انتخابی</p>
           {report.expenseCategories.length ? <div className="mt-3 divide-y divide-slate-100">{report.expenseCategories.map(item => <div key={item.name} className="flex items-center justify-between gap-3 py-3"><span className="text-sm font-semibold text-slate-700">{item.name}</span><b className="text-sm text-amber-700">{faMoney(item.amount)} تومان</b></div>)}</div> : <Empty text="در این بازه هزینه‌ای ثبت نشده است." />}
           <div className="mt-3 flex justify-between border-t pt-3 text-sm"><span className="text-slate-500">جمع هزینه‌ها</span><b className="text-amber-700">{faMoney(report.expensesTotal)} تومان</b></div>
@@ -254,7 +287,7 @@ export default function ReportsPage() {
         <h2 className="font-black text-[#173452]">پرفروش‌ترین اقلام سفارش‌ها</h2><p className="mt-1 text-xs text-slate-500">بر اساس تعداد ثبت‌شده در ردیف سفارش‌های فروش</p>
         {report.topProducts.length ? <div className="mt-3 divide-y divide-slate-100">{report.topProducts.map((item,i) => <div key={item.name} className="flex items-center justify-between gap-3 py-3"><div className="flex min-w-0 items-center gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-black text-blue-700">{faCount(i+1)}</span><span className="truncate text-sm font-semibold text-slate-700">{item.name}</span></div><b className="shrink-0 text-sm text-[#173e68]">{faCount(item.quantity)}</b></div>)}</div> : <Empty text="برای این بازه ردیف سفارش فروش ثبت نشده است." />}
       </section>
-      <div className="rounded-xl bg-blue-50 px-4 py-3 text-xs leading-6 text-blue-800">توجه: «مبلغ فروش و خرید» از سفارش‌های ثبت‌شده محاسبه می‌شود؛ «دریافتی و پرداختی» فقط پول ثبت‌شده در امور مالی است. هزینه‌های کارگاه نیز جداگانه نمایش داده می‌شوند و هنوز شامل بهای مواد مصرف‌شده در تولید نیستند.</div>
+      <div className="rounded-xl bg-blue-50 px-4 py-3 text-xs leading-6 text-blue-800">توجه: بهای مواد فقط از حواله‌های خروجی محاسبه می‌شود که به سفارش فروش وصل باشند و برای کالای آن‌ها رسید خریدِ دارای قیمت ثبت شده باشد. هزینه‌های جاری کارگاه جداگانه‌اند؛ هنوز دستمزد مستقیم و سایر هزینه‌های تولید در بهای تمام‌شده منظور نشده‌اند.</div>
     </>}
   </main>;
 }
