@@ -315,6 +315,9 @@ export default function PurchasesPage() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     setError(""); setMessage("");
+    const { data: linkedReceipts, error: receiptCheckError } = await supabase.from("stock_movements").select("id").eq("workspace_id", workspaceId).eq("order_id", order.id).eq("movement_type", "receipt").limit(1);
+    if (receiptCheckError) { setError("بررسی رسیدهای انبار سفارش انجام نشد: " + receiptCheckError.message); return; }
+    if (linkedReceipts?.length) { setError("این سفارش رسید انبار دارد؛ برای حفظ سوابق، ابتدا رسید مرتبط را از بخش انبار اصلاح یا حذف کن."); return; }
     const { data: savedLines, error: linesError } = await supabase.from("order_lines")
       .select("item_id, description, quantity, unit, width_mm, height_mm, unit_price")
       .eq("order_id", order.id).order("created_at", { ascending: true });
@@ -402,6 +405,9 @@ export default function PurchasesPage() {
     if (!window.confirm("از حذف این سفارش خرید مطمئنی؟")) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !workspaceId) return;
+    const { data: linkedReceipts, error: receiptCheckError } = await supabase.from("stock_movements").select("id").eq("workspace_id", workspaceId).eq("order_id", id).eq("movement_type", "receipt").limit(1);
+    if (receiptCheckError) { setError("بررسی رسیدهای انبار سفارش انجام نشد: " + receiptCheckError.message); return; }
+    if (linkedReceipts?.length) { setError("این سفارش دارای رسید انبار است و برای حفظ سوابق قابل حذف نیست."); return; }
     const { error: deleteError } = await supabase.from("orders").delete().eq("id", id).eq("workspace_id", workspaceId);
     if (deleteError) { setError("حذف سفارش انجام نشد: " + deleteError.message); return; }
     setMessage("سفارش خرید حذف شد."); await loadData();
