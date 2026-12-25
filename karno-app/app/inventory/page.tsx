@@ -508,23 +508,16 @@ export default function InventoryPage() {
         </section>
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="text-sm font-black">گردش کالا</h2><p className="mt-1 text-[11px] text-slate-400">هر کالا فقط یک‌بار نمایش داده می‌شود؛ برای دیدن تمام سوابق روی آن بزن.</p></div>
-            {historyItemId && <button type="button" onClick={() => setHistoryItemId("")} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600">بازگشت به فهرست کالاها</button>}
+            <div><h2 className="text-sm font-black">گردش کالا</h2><p className="mt-1 text-[11px] text-slate-400">برای مشاهده ریز گردش هر کالا، صفحه اختصاصی آن را باز کن.</p></div>
           </div>
-          {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت گردش کالا...</p> : movementItemSummaries.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">گردشی برای نمایش ثبت نشده است.</p> : <div className="mt-3 divide-y divide-slate-100">
-            {movementItemSummaries.map((item) => <div key={item.id}>
-              <button type="button" onClick={() => setHistoryItemId((current) => current === item.id ? "" : item.id)} className={"flex w-full flex-wrap items-center justify-between gap-3 rounded-xl px-2 py-3 text-right transition " + (historyItemId === item.id ? "bg-blue-50" : "hover:bg-slate-50")}>
-                <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-800">{item.name}</span><span className="mt-1 block text-[11px] text-slate-400">{faNumber(item.count)} سابقه ثبت‌شده</span></span>
-                <span className="text-left"><span className="block text-sm font-black text-[#173452]">{faNumber(item.balance)} {item.unit}</span><span className="mt-1 block text-[10px] text-slate-400">موجودی فعلی · مشاهده سوابق ←</span></span>
-              </button>
-              {historyItemId === item.id && <div className="mb-3 rounded-xl border border-blue-100 bg-slate-50 px-3">
-                <div className="border-b border-slate-200 py-3 text-xs font-black text-[#173452]">سوابق کامل {item.name}</div>
-                {movementHistory.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 py-3 last:border-0">
-                  <div className="min-w-0 flex-1"><div className="text-xs font-bold text-slate-700">{row.movement_type === "adjustment" ? ((row.notes ?? "").startsWith("__karno_count_increase__") ? "افزایش موجودی (انبارگردانی)" : (row.notes ?? "").startsWith("__karno_count_decrease__") ? "کاهش موجودی (انبارگردانی)" : "اصلاح موجودی") : movementLabels[row.movement_type]}</div><div className="mt-1 text-[11px] text-slate-500">{new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(row.occurred_at))} · {new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit" }).format(new Date(row.occurred_at))}</div>{row.notes && <div className="mt-1 text-[11px] text-slate-400">{row.notes.replace(/^__karno_count_(increase|decrease)__\\s*/, "").trim() || "—"}</div>}</div>
-                  <div className="flex flex-wrap items-center gap-2"><b className={"text-sm " + (row.movement_type === "receipt" || row.movement_type === "return" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__")) ? "text-emerald-700" : row.movement_type === "consumption" || row.movement_type === "waste" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__")) ? "text-amber-700" : "text-slate-700")}>{row.movement_type === "receipt" || row.movement_type === "return" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__")) ? "+" : row.movement_type === "consumption" || row.movement_type === "waste" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__")) ? "−" : ""}{faNumber(Number(row.quantity))} {row.unit}</b><button type="button" onClick={() => openMovementEdit(row)} className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deleteMovement(row.id)} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button></div>
-                </article>)}
-              </div>}
-            </div>)}
+          {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت گردش کالا...</p> : movementItemSummaries.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">گردشی برای نمایش ثبت نشده است.</p> : <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {movementItemSummaries.map((item) => <Link key={item.id} href={"/inventory/movements/" + item.id} className="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-gradient-to-l from-white to-slate-50 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
+              <span className="flex min-w-0 items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-xl text-blue-700">▤</span>
+                <span className="min-w-0"><span className="block truncate text-sm font-black text-[#173452]">{item.name}</span><span className="mt-1 block text-[11px] text-slate-400">{faNumber(item.count)} سابقه گردش</span></span>
+              </span>
+              <span className="shrink-0 text-left"><span className="block text-sm font-black text-[#173452]">{faNumber(item.balance)} <small className="font-medium text-slate-500">{item.unit}</small></span><span className="mt-2 inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-[10px] font-bold text-white group-hover:bg-blue-700">مشاهده گردش <span aria-hidden="true">←</span></span></span>
+            </Link>)}
           </div>}
         </section>
 
