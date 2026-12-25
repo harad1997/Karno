@@ -417,7 +417,8 @@ export default function InventoryPage() {
                 {items.map((item) => <option key={item.id} value={item.id}>{item.name} — موجودی: {faNumber(issueBalances.get(item.id) ?? 0)} {item.unit}</option>)}
               </select>
             </label>
-            <label className="text-xs font-semibold text-slate-600 sm:col-span-2">مصرف برای سفارش فروش (اختیاری)\n              <select value={issueOrderId} onChange={(e) => setIssueOrderId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">بدون اتصال به سفارش</option>{salesOrders.map((order) => <option key={order.id} value={order.id}>{order.order_number} — {new Intl.DateTimeFormat("fa-IR-u-ca-persian").format(new Date(order.order_date + "T12:00:00"))}</option>)}</select>\n            </label>\n            <label className="text-xs font-semibold text-slate-600">مقدار خروج
+            <label className="text-xs font-semibold text-slate-600 sm:col-span-2">مصرف برای سفارش فروش (اختیاری)
+              <select value={issueOrderId} onChange={(e) => setIssueOrderId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">بدون اتصال به سفارش</option>{salesOrders.map((order) => <option key={order.id} value={order.id}>{order.order_number} — {new Intl.DateTimeFormat("fa-IR-u-ca-persian").format(new Date(order.order_date + "T12:00:00"))}</option>)}</select>\n            </label>\n            <label className="text-xs font-semibold text-slate-600">مقدار خروج
               <input required inputMode="decimal" value={issueQuantity} onChange={(e) => setIssueQuantity(e.target.value)} placeholder="مثلاً ۲" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
             </label>
             <label className="text-xs font-semibold text-slate-600">تاریخ خروج
