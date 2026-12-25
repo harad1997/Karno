@@ -124,6 +124,7 @@ export default function InventoryPage() {
   const [receiptDate, setReceiptDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState("");
   const [search, setSearch] = useState("");
+  const [historyItemId, setHistoryItemId] = useState("all");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -168,6 +169,8 @@ export default function InventoryPage() {
   }, [receipts, search]);
 
   const issues = useMemo(() => receipts.filter((row) => row.movement_type === "consumption"), [receipts]);
+  const movementHistory = useMemo(() => receipts.filter((row) => historyItemId === "all" || row.item_id === historyItemId), [receipts, historyItemId]);
+  const movementLabels: Record<Movement["movement_type"], string> = { receipt: "ورود به انبار", consumption: "خروج از انبار", adjustment: "اصلاح موجودی", return: "برگشت به انبار", waste: "ضایعات" };
   const issueBalances = useMemo(() => new Map(balances.map((item) => [item.id, item.balance])), [balances]);
 
   function resetForm() {
@@ -328,6 +331,22 @@ export default function InventoryPage() {
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-center justify-between gap-3"><div><h2 className="text-sm font-black">موجودی فعلی</h2><p className="mt-1 text-[11px] text-slate-400">پس از محاسبه ورودها و حواله‌های خروج</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-[11px] font-bold text-blue-700">{balances.length.toLocaleString("fa-IR")} کالا</span></div>
           {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت موجودی...</p> : balances.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">هنوز ورودی برای کالاها ثبت نشده است.</p> : <div className="mt-3 divide-y divide-slate-100">{balances.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 py-3"><span className="text-sm font-semibold">{item.name}</span><span className="text-sm font-black text-[#173452]">{faNumber(item.balance)} <span className="text-xs font-normal text-slate-500">{item.unit}</span></span></div>)}</div>}
+        </section>
+
+        <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-sm font-black">گردش کالا</h2><p className="mt-1 text-[11px] text-slate-400">سابقه تمام ورودها و خروج‌های ثبت‌شده</p></div>
+            <select value={historyItemId} onChange={(e) => setHistoryItemId(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs sm:max-w-xs">
+              <option value="all">همه کالاها</option>
+              {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </div>
+          {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت گردش کالا...</p> : movementHistory.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">گردشی برای این کالا ثبت نشده است.</p> : <div className="mt-3 divide-y divide-slate-100">
+            {movementHistory.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="min-w-0"><div className="text-sm font-bold">{row.item_name}</div><div className="mt-1 text-xs text-slate-500">{faDate(row.occurred_at.slice(0, 10))}{row.notes ? " · " + row.notes : ""}</div></div>
+              <div className="flex items-center gap-3"><span className={"rounded-lg px-3 py-2 text-[11px] font-semibold " + (row.movement_type === "receipt" || row.movement_type === "return" ? "bg-emerald-50 text-emerald-700" : row.movement_type === "consumption" || row.movement_type === "waste" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-700")}>{movementLabels[row.movement_type]}</span><b className="text-sm text-[#173452]">{faNumber(Number(row.quantity))} {row.unit}</b></div>
+            </article>)}
+          </div>}
         </section>
 
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
