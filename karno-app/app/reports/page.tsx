@@ -8,6 +8,7 @@ type ContactRow = { id: string; name: string; address: string | null };
 type PaymentRow = { id: string; direction: "received" | "paid"; amount: number; paid_at: string };
 type MovementRow = { id: string; item_id: string; movement_type: string; quantity: number; occurred_at: string; notes: string | null };
 type LineRow = { order_id: string; description: string; quantity: number };
+type ExpenseRow = { id: string; title: string; category: string; amount: number; occurred_at: string };
 
 type Period = "day" | "week" | "month" | "quarter" | "year" | "custom";
 
@@ -93,6 +94,7 @@ export default function ReportsPage() {
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [movements, setMovements] = useState<MovementRow[]>([]);
   const [lines, setLines] = useState<LineRow[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [period, setPeriod] = useState<Period>("month");
@@ -110,20 +112,22 @@ export default function ReportsPage() {
     if (memberError || !memberships?.[0]?.workspace_id) { setError("اطلاعات کارگاه دریافت نشد: " + (memberError?.message ?? "کارگاهی برای این حساب پیدا نشد.")); setLoading(false); return; }
     const currentWorkspace = memberships[0].workspace_id;
     setWorkspaceId(currentWorkspace);
-    const [orderResult, contactResult, paymentResult, movementResult, lineResult] = await Promise.all([
+    const [orderResult, contactResult, paymentResult, movementResult, lineResult, expenseResult] = await Promise.all([
       supabase.from("orders").select("id,order_number,order_type,order_date,total,status,production_stage,contact_id").eq("workspace_id", currentWorkspace).order("order_date", { ascending: false }),
       supabase.from("contacts").select("id,name,address").eq("workspace_id", currentWorkspace),
       supabase.from("payments").select("id,direction,amount,paid_at").eq("workspace_id", currentWorkspace).order("paid_at", { ascending: false }),
       supabase.from("stock_movements").select("id,item_id,movement_type,quantity,occurred_at,notes").eq("workspace_id", currentWorkspace).order("occurred_at", { ascending: false }),
       supabase.from("order_lines").select("order_id,description,quantity"),
+      supabase.from("expenses").select("id,title,category,amount,occurred_at").eq("workspace_id", currentWorkspace).order("occurred_at", { ascending: false }),
     ]);
-    const failed = orderResult.error || contactResult.error || paymentResult.error || movementResult.error || lineResult.error;
+    const failed = orderResult.error || contactResult.error || paymentResult.error || movementResult.error || lineResult.error || expenseResult.error;
     if (failed) { setError("دریافت اطلاعات گزارش‌ها انجام نشد: " + failed.message); setLoading(false); return; }
     setOrders((orderResult.data ?? []) as OrderRow[]);
     setContacts((contactResult.data ?? []) as ContactRow[]);
     setPayments((paymentResult.data ?? []) as PaymentRow[]);
     setMovements((movementResult.data ?? []) as MovementRow[]);
     setLines((lineResult.data ?? []) as LineRow[]);
+    setExpenses((expenseResult.data ?? []) as ExpenseRow[]);
     setLoading(false);
   }, []);
 
@@ -145,6 +149,9 @@ export default function ReportsPage() {
     const purchases = activeOrders.filter(o => o.order_type === "purchase" && inRange(o.order_date));
     const periodPayments = payments.filter(p => inRange(p.paid_at));
     const periodMovements = movements.filter(m => inRange(m.occurred_at));
+    const periodExpenses = expenses.filter(e => inRange(e.occurred_at));
+    const expensesTotal = periodExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+    const expenseCategories = [...periodExpenses.reduce((map, e) => map.set(e.category, (map.get(e.category) ?? 0) + Number(e.amount)), new Map<string, number>()).entries()].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount).slice(0, 5);
     const received = periodPayments.filter(p => p.direction === "received").reduce((s,p) => s + Number(p.amount), 0);
     const paid = periodPayments.filter(p => p.direction === "paid").reduce((s,p) => s + Number(p.amount), 0);
     const salesTotal = sales.reduce((s,o) => s + Number(o.total), 0);
@@ -167,8 +174,8 @@ export default function ReportsPage() {
     const incoming = periodMovements.filter(m => m.movement_type === "receipt" || m.movement_type === "return").reduce((s,m) => s + Number(m.quantity),0);
     const outgoing = periodMovements.filter(m => m.movement_type === "consumption" || m.movement_type === "waste").reduce((s,m) => s + Number(m.quantity),0);
     const countAdjustments = periodMovements.filter(m => m.movement_type === "adjustment").length;
-    return { sales, purchases, salesTotal, purchaseTotal, received, paid, regions, stages: [...stages.entries()].map(([key,count])=>({name:stageNames[key] ?? key,count})), topProducts, incoming, outgoing, countAdjustments, periodPayments, periodMovements };
-  }, [orders, contacts, payments, movements, lines, fromDate, toDate]);
+    return { sales, purchases, salesTotal, purchaseTotal, received, paid, expensesTotal, periodExpenses, expenseCategories, regions, stages: [...stages.entries()].map(([key,count])=>({name:stageNames[key] ?? key,count})), topProducts, incoming, outgoing, countAdjustments, periodPayments, periodMovements };
+  }, [orders, contacts, payments, movements, lines, expenses, fromDate, toDate]);
 
   const maxRegion = Math.max(1, ...report.regions.map(r => r.count));
   const periodDescription = fromDate === toDate ? jalaliDisplay(fromDate) : jalaliDisplay(fromDate) + " تا " + jalaliDisplay(toDate);
@@ -204,10 +211,16 @@ export default function ReportsPage() {
           <Metric title="مبلغ فروش ثبت‌شده" value={faMoney(report.salesTotal)} detail="تومان" icon="📈" />
           <Metric title="تعداد سفارش خرید" value={faCount(report.purchases.length)} detail="سفارش‌های غیرلغوشده" icon="🛒" />
           <Metric title="مبلغ خرید ثبت‌شده" value={faMoney(report.purchaseTotal)} detail="تومان" icon="📦" />
+          <Metric title="هزینه‌های کارگاه" value={faMoney(report.expensesTotal)} detail={`${faCount(report.periodExpenses.length)} مورد · تومان`} icon="🧰" />
         </div>
       </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="font-black text-[#173452]">جزئیات هزینه‌های کارگاه</h2><p className="mt-1 text-xs text-slate-500">هزینه‌های ثبت‌شده در بازه انتخابی</p>
+          {report.expenseCategories.length ? <div className="mt-3 divide-y divide-slate-100">{report.expenseCategories.map(item => <div key={item.name} className="flex items-center justify-between gap-3 py-3"><span className="text-sm font-semibold text-slate-700">{item.name}</span><b className="text-sm text-amber-700">{faMoney(item.amount)} تومان</b></div>)}</div> : <Empty text="در این بازه هزینه‌ای ثبت نشده است." />}
+          <div className="mt-3 flex justify-between border-t pt-3 text-sm"><span className="text-slate-500">جمع هزینه‌ها</span><b className="text-amber-700">{faMoney(report.expensesTotal)} تومان</b></div>
+        </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="font-black text-[#173452]">بیشترین سفارش از کدام منطقه بوده؟</h2>
           <p className="mt-1 text-xs text-slate-500">بر اساس آدرس ثبت‌شده برای مشتریان سفارش‌های فروش</p>
@@ -216,7 +229,7 @@ export default function ReportsPage() {
             <div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-l from-[#2871ca] to-[#62a5ee]" style={{width: (r.count/maxRegion*100)+"%"}} /></div>
             <div className="mt-1 text-left text-[11px] text-slate-400">{faMoney(r.total)} تومان فروش</div>
           </div>)}</div> : <Empty text="در این بازه سفارش فروشی با آدرس مشتری ثبت نشده است." />}
-          <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] leading-5 text-slate-400">منطقه از متن آدرس مشتری استخراج می‌شود. برای گزارش دقیق‌تر، بهتر است نام شهر و محله در آدرس مشتری واضح و با ویرگول جدا شده باشد.</p>
+          <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] leading-5 text-slate-400">کل متن فیلد آدرس مشتری به‌عنوان نام شهر یا روستا در نظر گرفته می‌شود؛ بهتر است در این فیلد فقط نام شهر یا روستا ثبت شود.</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="font-black text-[#173452]">وضعیت سفارش‌های فروش</h2><p className="mt-1 text-xs text-slate-500">تعداد سفارش‌ها در هر مرحله</p>
@@ -241,7 +254,7 @@ export default function ReportsPage() {
         <h2 className="font-black text-[#173452]">پرفروش‌ترین اقلام سفارش‌ها</h2><p className="mt-1 text-xs text-slate-500">بر اساس تعداد ثبت‌شده در ردیف سفارش‌های فروش</p>
         {report.topProducts.length ? <div className="mt-3 divide-y divide-slate-100">{report.topProducts.map((item,i) => <div key={item.name} className="flex items-center justify-between gap-3 py-3"><div className="flex min-w-0 items-center gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-black text-blue-700">{faCount(i+1)}</span><span className="truncate text-sm font-semibold text-slate-700">{item.name}</span></div><b className="shrink-0 text-sm text-[#173e68]">{faCount(item.quantity)}</b></div>)}</div> : <Empty text="برای این بازه ردیف سفارش فروش ثبت نشده است." />}
       </section>
-      <div className="rounded-xl bg-blue-50 px-4 py-3 text-xs leading-6 text-blue-800">توجه: «مبلغ فروش و خرید» از سفارش‌های ثبت‌شده محاسبه می‌شود؛ «دریافتی و پرداختی» فقط پولی است که در امور مالی ثبت کرده‌ای. این دو عدد لزوماً برابر نیستند.</div>
+      <div className="rounded-xl bg-blue-50 px-4 py-3 text-xs leading-6 text-blue-800">توجه: «مبلغ فروش و خرید» از سفارش‌های ثبت‌شده محاسبه می‌شود؛ «دریافتی و پرداختی» فقط پول ثبت‌شده در امور مالی است. هزینه‌های کارگاه نیز جداگانه نمایش داده می‌شوند و هنوز شامل بهای مواد مصرف‌شده در تولید نیستند.</div>
     </>}
   </main>;
 }
