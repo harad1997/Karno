@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -133,6 +133,11 @@ export default function InventoryPage() {
   const [movementEditNotes, setMovementEditNotes] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const receiptFormRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (showForm && editingId) receiptFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [showForm, editingId]);
 
   const loadData = useCallback(async () => {
     setError("");
@@ -438,7 +443,7 @@ export default function InventoryPage() {
           </form>
         </section>}
 
-        {showForm && <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        {showForm && <section ref={receiptFormRef} className="mt-5 scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-sm font-black">{editingId ? "ویرایش رسید ورود کالا" : "ثبت رسید ورود به انبار"}</h2>
           <form onSubmit={saveReceipt} className="mt-4 grid gap-3 sm:grid-cols-2">
             {!editingId && <div className="sm:col-span-2 rounded-xl bg-slate-50 p-3">
