@@ -181,7 +181,24 @@ export default function InventoryPage() {
   }, [receipts, search]);
 
   const issues = useMemo(() => receipts.filter((row) => row.movement_type === "consumption"), [receipts]);
-  const movementHistory = useMemo(() => receipts.filter((row) => historyItemId === "all" || row.item_id === historyItemId), [receipts, historyItemId]);
+  const movementHistory = useMemo(() => receipts.filter((row) => row.item_id === historyItemId), [receipts, historyItemId]);
+  const movementItemSummaries = useMemo(() => {
+    const grouped = new Map<string, { id: string; name: string; unit: string; count: number; balance: number }>();
+    receipts.forEach((row) => {
+      const current = grouped.get(row.item_id);
+      if (current) current.count += 1;
+      else grouped.set(row.item_id, { id: row.item_id, name: row.item_name ?? "کالای حذف‌شده", unit: row.unit, count: 1, balance: 0 });
+    });
+    grouped.forEach((entry) => {
+      entry.balance = receipts.filter((row) => row.item_id === entry.id).reduce((total, row) => {
+        const increase = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__");
+        const decrease = row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__");
+        const sign = row.movement_type === "receipt" || row.movement_type === "return" || increase ? 1 : row.movement_type === "consumption" || row.movement_type === "waste" || decrease ? -1 : 0;
+        return total + sign * Number(row.quantity);
+      }, 0);
+    });
+    return [...grouped.values()].sort((a, b) => a.name.localeCompare(b.name, "fa"));
+  }, [receipts]);
   const movementLabels: Record<Movement["movement_type"], string> = { receipt: "ورود به انبار", consumption: "خروج از انبار", adjustment: "اصلاح موجودی", return: "برگشت به انبار", waste: "ضایعات" };
   const issueBalances = useMemo(() => new Map(balances.map((item) => [item.id, item.balance])), [balances]);
   const selectedPurchaseOrder = purchaseOrders.find((order) => order.id === receiptOrderId);
@@ -491,17 +508,23 @@ export default function InventoryPage() {
         </section>
         <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="text-sm font-black">گردش کالا</h2><p className="mt-1 text-[11px] text-slate-400">سابقه تمام ورودها و خروج‌های ثبت‌شده</p></div>
-            <select value={historyItemId} onChange={(e) => setHistoryItemId(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs sm:max-w-xs">
-              <option value="all">همه کالاها</option>
-              {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+            <div><h2 className="text-sm font-black">گردش کالا</h2><p className="mt-1 text-[11px] text-slate-400">هر کالا فقط یک‌بار نمایش داده می‌شود؛ برای دیدن تمام سوابق روی آن بزن.</p></div>
+            {historyItemId && <button type="button" onClick={() => setHistoryItemId("")} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600">بازگشت به فهرست کالاها</button>}
           </div>
-          {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت گردش کالا...</p> : movementHistory.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">گردشی برای این کالا ثبت نشده است.</p> : <div className="mt-3 divide-y divide-slate-100">
-            {movementHistory.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div className="min-w-0"><div className="text-sm font-bold">{row.item_name}</div><div className="mt-1 text-xs text-slate-500">{faDate(row.occurred_at.slice(0, 10))}{row.notes ? " · " + row.notes.replace(/^__karno_count_(increase|decrease)__\s*/, "") : ""}</div></div>
-              <div className="flex flex-wrap items-center gap-2"><span className={"rounded-lg px-3 py-2 text-[11px] font-semibold " + (row.movement_type === "receipt" || row.movement_type === "return" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__")) ? "bg-emerald-50 text-emerald-700" : row.movement_type === "consumption" || row.movement_type === "waste" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__")) ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-700")}>{row.movement_type === "adjustment" ? ((row.notes ?? "").startsWith("__karno_count_increase__") ? "افزایش موجودی (انبارگردانی)" : (row.notes ?? "").startsWith("__karno_count_decrease__") ? "کاهش موجودی (انبارگردانی)" : "اصلاح موجودی") : movementLabels[row.movement_type]}</span><b className="text-sm text-[#173452]">{faNumber(Number(row.quantity))} {row.unit}</b><button type="button" onClick={() => openMovementEdit(row)} className="rounded-lg border border-blue-200 px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deleteMovement(row.id)} className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button></div>
-            </article>)}
+          {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت گردش کالا...</p> : movementItemSummaries.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">گردشی برای نمایش ثبت نشده است.</p> : <div className="mt-3 divide-y divide-slate-100">
+            {movementItemSummaries.map((item) => <div key={item.id}>
+              <button type="button" onClick={() => setHistoryItemId((current) => current === item.id ? "" : item.id)} className={"flex w-full flex-wrap items-center justify-between gap-3 rounded-xl px-2 py-3 text-right transition " + (historyItemId === item.id ? "bg-blue-50" : "hover:bg-slate-50")}>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-800">{item.name}</span><span className="mt-1 block text-[11px] text-slate-400">{faNumber(item.count)} سابقه ثبت‌شده</span></span>
+                <span className="text-left"><span className="block text-sm font-black text-[#173452]">{faNumber(item.balance)} {item.unit}</span><span className="mt-1 block text-[10px] text-slate-400">موجودی فعلی · مشاهده سوابق ←</span></span>
+              </button>
+              {historyItemId === item.id && <div className="mb-3 rounded-xl border border-blue-100 bg-slate-50 px-3">
+                <div className="border-b border-slate-200 py-3 text-xs font-black text-[#173452]">سوابق کامل {item.name}</div>
+                {movementHistory.map((row) => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 py-3 last:border-0">
+                  <div className="min-w-0 flex-1"><div className="text-xs font-bold text-slate-700">{row.movement_type === "adjustment" ? ((row.notes ?? "").startsWith("__karno_count_increase__") ? "افزایش موجودی (انبارگردانی)" : (row.notes ?? "").startsWith("__karno_count_decrease__") ? "کاهش موجودی (انبارگردانی)" : "اصلاح موجودی") : movementLabels[row.movement_type]}</div><div className="mt-1 text-[11px] text-slate-500">{new Intl.DateTimeFormat("fa-IR-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(row.occurred_at))} · {new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit" }).format(new Date(row.occurred_at))}</div>{row.notes && <div className="mt-1 text-[11px] text-slate-400">{row.notes.replace(/^__karno_count_(increase|decrease)__\\s*/, "").trim() || "—"}</div>}</div>
+                  <div className="flex flex-wrap items-center gap-2"><b className={"text-sm " + (row.movement_type === "receipt" || row.movement_type === "return" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__")) ? "text-emerald-700" : row.movement_type === "consumption" || row.movement_type === "waste" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__")) ? "text-amber-700" : "text-slate-700")}>{row.movement_type === "receipt" || row.movement_type === "return" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_increase__")) ? "+" : row.movement_type === "consumption" || row.movement_type === "waste" || (row.movement_type === "adjustment" && (row.notes ?? "").startsWith("__karno_count_decrease__")) ? "−" : ""}{faNumber(Number(row.quantity))} {row.unit}</b><button type="button" onClick={() => openMovementEdit(row)} className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-[11px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deleteMovement(row.id)} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-[11px] font-semibold text-red-600">حذف</button></div>
+                </article>)}
+              </div>}
+            </div>)}
           </div>}
         </section>
 
