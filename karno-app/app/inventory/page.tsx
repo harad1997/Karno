@@ -5,6 +5,8 @@ import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Item = { id: string; name: string; unit: string };
+type PurchaseOrder = { id: string; order_number: string; contact_id: string | null; order_date: string; supplier_name?: string };
+type PurchaseLine = { order_id: string; item_id: string | null; description: string; quantity: number; unit: string };
 type Movement = {
   id: string;
   item_id: string;
@@ -97,6 +99,10 @@ export default function InventoryPage() {
   const [workspaceId, setWorkspaceId] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [receipts, setReceipts] = useState<Movement[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [purchaseLines, setPurchaseLines] = useState<PurchaseLine[]>([]);
+  const [receiptMode, setReceiptMode] = useState<"purchase" | "manual">("purchase");
+  const [receiptOrderId, setReceiptOrderId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -136,15 +142,22 @@ export default function InventoryPage() {
     const currentWorkspaceId = memberships?.[0]?.workspace_id;
     if (!currentWorkspaceId) { setError("برای این حساب هنوز کارگاهی ثبت نشده است."); setLoading(false); return; }
     setWorkspaceId(currentWorkspaceId);
-    const [itemResult, movementResult] = await Promise.all([
+    const [itemResult, movementResult, orderResult, lineResult, supplierResult] = await Promise.all([
       supabase.from("items").select("id, name, unit").eq("workspace_id", currentWorkspaceId).eq("is_active", true).order("name"),
       supabase.from("stock_movements").select("id, item_id, order_id, quantity, unit, occurred_at, notes, movement_type").eq("workspace_id", currentWorkspaceId).order("occurred_at", { ascending: false }),
+      supabase.from("orders").select("id, order_number, contact_id, order_date").eq("workspace_id", currentWorkspaceId).eq("order_type", "purchase").order("created_at", { ascending: false }),
+      supabase.from("order_lines").select("order_id, item_id, description, quantity, unit"),
+      supabase.from("contacts").select("id, name").eq("workspace_id", currentWorkspaceId).eq("is_supplier", true),
     ]);
     if (itemResult.error) { setError("دریافت کالاها انجام نشد: " + itemResult.error.message); setLoading(false); return; }
     if (movementResult.error) { setError("دریافت رسیدهای انبار انجام نشد: " + movementResult.error.message); setLoading(false); return; }
+    if (orderResult.error || lineResult.error || supplierResult.error) { setError("دریافت سفارش‌های خرید و اقلام آن‌ها انجام نشد: " + (orderResult.error?.message ?? lineResult.error?.message ?? supplierResult.error?.message)); setLoading(false); return; }
     const itemList = (itemResult.data ?? []) as Item[];
     const itemNames = new Map(itemList.map((item) => [item.id, item.name]));
+    const supplierNames = new Map((supplierResult.data ?? []).map((supplier) => [supplier.id, supplier.name]));
     setItems(itemList);
+    setPurchaseOrders((orderResult.data ?? []).map((order) => ({ ...order, supplier_name: order.contact_id ? supplierNames.get(order.contact_id) : undefined })) as PurchaseOrder[]);
+    setPurchaseLines((lineResult.data ?? []) as PurchaseLine[]);
     setReceipts((movementResult.data ?? []).map((row) => ({ ...row, item_name: itemNames.get(row.item_id) ?? "کالای حذف‌شده" })) as Movement[]);
     setLoading(false);
   }, []);
@@ -171,20 +184,40 @@ export default function InventoryPage() {
   const movementHistory = useMemo(() => receipts.filter((row) => historyItemId === "all" || row.item_id === historyItemId), [receipts, historyItemId]);
   const movementLabels: Record<Movement["movement_type"], string> = { receipt: "ورود به انبار", consumption: "خروج از انبار", adjustment: "اصلاح موجودی", return: "برگشت به انبار", waste: "ضایعات" };
   const issueBalances = useMemo(() => new Map(balances.map((item) => [item.id, item.balance])), [balances]);
+  const selectedPurchaseOrder = purchaseOrders.find((order) => order.id === receiptOrderId);
+  const purchaseReceiptItems = useMemo(() => {
+    if (!receiptOrderId) return [];
+    const grouped = new Map<string, { itemId: string; name: string; unit: string; ordered: number; received: number; remaining: number }>();
+    purchaseLines.filter((line) => line.order_id === receiptOrderId && line.item_id).forEach((line) => {
+      const itemId = line.item_id as string;
+      const item = items.find((entry) => entry.id === itemId);
+      const existing = grouped.get(itemId);
+      if (existing) existing.ordered += Number(line.quantity);
+      else grouped.set(itemId, { itemId, name: item?.name ?? line.description, unit: item?.unit ?? line.unit, ordered: Number(line.quantity), received: 0, remaining: 0 });
+    });
+    receipts.filter((row) => row.order_id === receiptOrderId && row.movement_type === "receipt").forEach((row) => {
+      const entry = grouped.get(row.item_id);
+      if (entry) entry.received += Number(row.quantity);
+    });
+    return [...grouped.values()].map((entry) => ({ ...entry, remaining: Math.max(0, entry.ordered - entry.received) }));
+  }, [receiptOrderId, purchaseLines, receipts, items]);
+  const availablePurchaseOrders = useMemo(() => purchaseOrders.filter((order) => purchaseLines.some((line) => line.order_id === order.id && !!line.item_id)), [purchaseOrders, purchaseLines]);
+  const linkedEditingReceipt = editingId ? receipts.find((row) => row.id === editingId) : null;
 
   function resetForm() {
-    setEditingId(null); setItemId(""); setUnit("شاخه"); setQuantity(""); setReceiptDate(new Date().toISOString().slice(0, 10)); setNotes("");
+    setEditingId(null); setItemId(""); setUnit("شاخه"); setQuantity(""); setReceiptDate(new Date().toISOString().slice(0, 10)); setNotes(""); setReceiptOrderId(""); setReceiptMode("purchase");
   }
 
   function editReceipt(row: Movement) {
-    setEditingId(row.id); setItemId(row.item_id); setUnit(row.unit); setQuantity(String(row.quantity)); setReceiptDate(row.occurred_at.slice(0, 10)); setNotes(row.notes ?? ""); setShowForm(true); setError(""); setMessage("");
+    setEditingId(row.id); setItemId(row.item_id); setUnit(row.unit); setQuantity(String(row.quantity)); setReceiptDate(row.occurred_at.slice(0, 10)); setNotes(row.notes ?? ""); setReceiptOrderId(row.order_id ?? ""); setReceiptMode(row.order_id ? "purchase" : "manual"); setShowForm(true); setError(""); setMessage("");
   }
 
   async function saveReceipt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setMessage("");
     const amount = Number(quantity.replace(/,/g, "").replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
     if (!amount || amount <= 0) { setError("مقدار ورود باید بیشتر از صفر باشد."); return; }
-    if (!itemId) { setError("یک کالا از فهرست مرکزی انتخاب کن."); return; }
+    if (!itemId) { setError("یک کالا از فهرست انتخاب کن."); return; }
+    if (!editingId && receiptMode === "purchase" && !receiptOrderId) { setError("ابتدا سفارش خرید را انتخاب کن."); return; }
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
     setSaving(true);
@@ -206,10 +239,16 @@ export default function InventoryPage() {
     }
     const selectedItem = items.find((item) => item.id === selectedItemId);
     if (!selectedItem && !editingId) { setError("کالای انتخاب‌شده در فهرست مرکزی پیدا نشد."); setSaving(false); return; }
+    if (!editingId && receiptMode === "purchase") {
+      const selectedLine = purchaseReceiptItems.find((row) => row.itemId === selectedItemId);
+      if (!selectedLine) { setError("این کالا در سفارش خرید انتخاب‌شده وجود ندارد."); setSaving(false); return; }
+      if (amount > selectedLine.remaining) { setError("مقدار ورود از مانده سفارش بیشتر است. حداکثر مقدار مجاز: " + faNumber(selectedLine.remaining)); setSaving(false); return; }
+    }
     const selectedUnit = selectedItem?.unit ?? unit;
     const payload = {
       workspace_id: workspaceId,
       item_id: editingId ? itemId : selectedItemId,
+      order_id: editingId ? undefined : (receiptMode === "purchase" ? receiptOrderId : null),
       movement_type: "receipt",
       quantity: amount,
       unit: selectedUnit,
@@ -365,16 +404,32 @@ export default function InventoryPage() {
         {showForm && <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-sm font-black">{editingId ? "ویرایش رسید ورود کالا" : "ثبت رسید ورود به انبار"}</h2>
           <form onSubmit={saveReceipt} className="mt-4 grid gap-3 sm:grid-cols-2">
+            {!editingId && <div className="sm:col-span-2 rounded-xl bg-slate-50 p-3">
+              <div className="mb-2 text-xs font-bold text-slate-600">روش ثبت ورود کالا</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => { setReceiptMode("purchase"); setItemId(""); setUnit("شاخه"); setReceiptOrderId(""); }} className={"rounded-lg border px-3 py-2.5 text-xs font-bold " + (receiptMode === "purchase" ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600")}>بر اساس سفارش خرید</button>
+                <button type="button" onClick={() => { setReceiptMode("manual"); setItemId(""); setUnit("شاخه"); setReceiptOrderId(""); }} className={"rounded-lg border px-3 py-2.5 text-xs font-bold " + (receiptMode === "manual" ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600")}>بدون سفارش خرید</button>
+              </div>
+            </div>}
+            {(!editingId && receiptMode === "purchase") && <label className="text-xs font-semibold text-slate-600 sm:col-span-2">شماره سفارش خرید و فروشنده
+              <select required value={receiptOrderId} onChange={(e) => { setReceiptOrderId(e.target.value); setItemId(""); setUnit("شاخه"); }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                <option value="">انتخاب سفارش خرید</option>
+                {availablePurchaseOrders.map((order) => <option key={order.id} value={order.id}>{order.order_number} — {order.supplier_name ?? "فروشنده نامشخص"}</option>)}
+              </select>
+              {availablePurchaseOrders.length === 0 && <span className="mt-2 block text-[11px] text-amber-700">سفارش خریدِ دارای اقلام متصل به فهرست کالاها پیدا نشد.</span>}
+            </label>}
+            {editingId && linkedEditingReceipt?.order_id && <div className="sm:col-span-2 rounded-xl bg-blue-50 p-3 text-xs leading-6 text-blue-800">این رسید به سفارش خرید {purchaseOrders.find((order) => order.id === linkedEditingReceipt.order_id)?.order_number ?? ""} متصل است؛ ارتباط آن حفظ می‌شود.</div>}
             <label className="text-xs font-semibold text-slate-600 sm:col-span-2">کالا یا مواد اولیه
               <select value={itemId} disabled={!!editingId} onChange={(e) => {
                 const selected = items.find((item) => item.id === e.target.value);
                 setItemId(selected?.id ?? "");
                 if (selected) setUnit(selected.unit);
               }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm disabled:bg-slate-100">
-                <option value="">{editingId ? "کالای رسید" : "انتخاب کالا از فهرست مرکزی"}</option>
-                {items.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>)}
+                <option value="">{editingId ? "کالای رسید" : receiptMode === "purchase" ? "انتخاب کالا از سفارش خرید" : "انتخاب کالا از فهرست مرکزی"}</option>
+                {(editingId || receiptMode === "manual" ? items : purchaseReceiptItems.filter((row) => row.remaining > 0).map((row) => ({ id: row.itemId, name: row.name, unit: row.unit }))).map((item) => <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>)}
               </select>
-              {!editingId && <Link href="/items" className="mt-2 inline-block text-[11px] font-semibold text-blue-700">کالای موردنظر در فهرست نیست؟ افزودن کالا ←</Link>}
+              {!editingId && receiptMode === "manual" && <Link href="/items" className="mt-2 inline-block text-[11px] font-semibold text-blue-700">کالای موردنظر در فهرست نیست؟ افزودن کالا ←</Link>}
+              {!editingId && receiptMode === "purchase" && itemId && (() => { const selected = purchaseReceiptItems.find((row) => row.itemId === itemId); return selected ? <div className="mt-2 rounded-lg bg-blue-50 p-2 text-[11px] leading-6 text-blue-800">سفارش: {faNumber(selected.ordered)} {selected.unit} · قبلاً تحویل‌شده: {faNumber(selected.received)} {selected.unit} · مانده: <b>{faNumber(selected.remaining)} {selected.unit}</b></div> : null; })()}
             </label>
              <label className="text-xs font-semibold text-slate-600">مقدار ورودی
               <input required inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="مثلاً ۲۰" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500" />
