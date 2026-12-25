@@ -511,12 +511,12 @@ export default function InventoryPage() {
             <div><h2 className="text-sm font-black">گردش کالا</h2><p className="mt-1 text-[11px] text-slate-400">برای مشاهده ریز گردش هر کالا، صفحه اختصاصی آن را باز کن.</p></div>
           </div>
           {loading ? <p className="py-8 text-center text-xs text-slate-400">در حال دریافت گردش کالا...</p> : movementItemSummaries.length === 0 ? <p className="py-8 text-center text-xs text-slate-400">گردشی برای نمایش ثبت نشده است.</p> : <div className="mt-4 grid grid-cols-1 gap-2.5">
-            {movementItemSummaries.map((item) => <Link key={item.id} href={"/inventory/movements/" + item.id} className="group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-gradient-to-l from-white to-slate-50 px-3 py-2.5 shadow-sm transition hover:border-blue-200 hover:shadow-md">
+            {movementItemSummaries.map((item) => <Link key={item.id} href={"/inventory/movements/" + item.id} className="group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-gradient-to-l from-white to-slate-50 px-3 py-2 shadow-sm transition hover:border-blue-200 hover:shadow-md">
               <span className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-lg text-blue-700">▤</span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-base text-blue-700">▤</span>
                 <span className="min-w-0"><span className="block truncate text-sm font-black text-[#173452]">{item.name}</span><span className="mt-1 block text-[11px] text-slate-400">{faNumber(item.count)} سابقه گردش</span></span>
               </span>
-              <span className="shrink-0 text-left"><span className="block text-sm font-black text-[#173452]">{faNumber(item.balance)} <small className="font-medium text-slate-500">{item.unit}</small></span><span className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-[10px] font-bold text-white group-hover:bg-blue-700">مشاهده گردش <span aria-hidden="true">←</span></span></span>
+              <span className="shrink-0 text-left"><span className="block text-sm font-black text-[#173452]">{faNumber(item.balance)} <small className="font-medium text-slate-500">{item.unit}</small></span><span className="mt-1 inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-[10px] font-bold text-white group-hover:bg-blue-700">مشاهده گردش <span aria-hidden="true">←</span></span></span>
             </Link>)}
           </div>}
         </section>
