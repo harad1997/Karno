@@ -122,7 +122,7 @@ export default function OrderConsumptionPage() {
   }
 
   function addMaterial(lineId: string) {
-    setMaterials(current => ({ ...current, [lineId]: [...(current[lineId] ?? []), { key: nextKey, itemId: "", consumed: "", waste: "", notes: "" }] }));
+    setMaterials(current => ({ ...current, [lineId]: [{ key: nextKey, itemId: "", consumed: "", waste: "", notes: "" }, ...(current[lineId] ?? [])] }));
     setNextKey(value => value + 1);
   }
 
