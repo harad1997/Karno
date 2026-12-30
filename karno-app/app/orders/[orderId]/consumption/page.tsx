@@ -23,7 +23,7 @@ const doorHardwareTypes = ["درب سرویس", "درب قفل‌دار دو ز�
 const emptyDoorCost = (): DoorCostDetails => ({ model: "لولایی", profiles: doorProfileNames.map(name => ({ name, quantity: "", unitPrice: "" })), glasses: [], hardwareType: "درب سرویس", hardwarePrice: "" });
 const formatMoneyInput = (value: string) => {
   const digits = value.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^0-9]/g, "");
-  return digits ? new Intl.NumberFormat("en-US").format(Number(digits)) : "";
+  return digits ? new Intl.NumberFormat("fa-IR").format(Number(digits)) : "";
 };
 
 const normalizeNumber = (value: string) => value
@@ -180,6 +180,7 @@ export default function OrderConsumptionPage() {
     for (const glass of details.glasses) {
       const hasAny = !!(glass.group || glass.type || glass.area || glass.unitPrice);
       if (hasAny && (!glass.group || !glass.area.trim() || !glass.unitPrice.trim())) { setError("برای هر ردیف شیشه، گروه، اندازه و قیمت هر مترمربع را کامل کن."); return; }
+      if (hasAny && (doorGlassTypes[glass.group]?.length ?? 0) > 0 && !glass.type) { setError("نوع شیشه را برای گروه انتخاب‌شده مشخص کن."); return; }
       if (glass.area.trim() && (!Number.isFinite(numeric(glass.area)) || numeric(glass.area) <= 0)) { setError("اندازه شیشه باید عددی بزرگ‌تر از صفر باشد."); return; }
     }
     if (details.hardwarePrice.trim() && (!Number.isFinite(numeric(details.hardwarePrice)) || numeric(details.hardwarePrice) < 0)) { setError("قیمت ست یراق معتبر نیست."); return; }
@@ -187,6 +188,8 @@ export default function OrderConsumptionPage() {
     const profilesTotal = details.profiles.reduce((sum, p) => sum + numeric(p.quantity || "0") * numeric(p.unitPrice || "0"), 0);
     const glassesTotal = details.glasses.reduce((sum, g) => sum + numeric(g.area || "0") * numeric(g.unitPrice || "0"), 0);
     const totalCost = profilesTotal + glassesTotal + numeric(details.hardwarePrice || "0");
+    const hasAnyCost = details.profiles.some(p => p.quantity.trim() && p.unitPrice.trim()) || details.glasses.some(g => g.area.trim() && g.unitPrice.trim()) || numeric(details.hardwarePrice || "0") > 0;
+    if (!hasAnyCost) { setError("برای ثبت بهای درب، دست‌کم مقدار و قیمت یک ماده یا قیمت ست یراق را وارد کن."); return; }
     const supabase = getSupabaseBrowserClient();
     if (!supabase || !workspaceId || !order) { setError("اتصال پایگاه داده یا اطلاعات سفارش در دسترس نیست."); return; }
     setSavingLineId(line.id);
