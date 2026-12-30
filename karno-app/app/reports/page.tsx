@@ -9,6 +9,7 @@ type PaymentRow = { id: string; direction: "received" | "paid"; amount: number; 
 type MovementRow = { id: string; item_id: string; order_id: string | null; movement_type: string; quantity: number; occurred_at: string; notes: string | null };
 type LineRow = { order_id: string; item_id: string | null; description: string; quantity: number; unit_price: number };
 type ExpenseRow = { id: string; title: string; category: string; amount: number; occurred_at: string };
+type DoorCostRow = { order_id: string; total_cost: number };
 
 type Period = "day" | "week" | "month" | "quarter" | "year" | "custom";
 
@@ -95,6 +96,7 @@ export default function ReportsPage() {
   const [movements, setMovements] = useState<MovementRow[]>([]);
   const [lines, setLines] = useState<LineRow[]>([]);
   const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
+  const [doorCosts, setDoorCosts] = useState<DoorCostRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [period, setPeriod] = useState<Period>("month");
@@ -112,15 +114,16 @@ export default function ReportsPage() {
     if (memberError || !memberships?.[0]?.workspace_id) { setError("اطلاعات کارگاه دریافت نشد: " + (memberError?.message ?? "کارگاهی برای این حساب پیدا نشد.")); setLoading(false); return; }
     const currentWorkspace = memberships[0].workspace_id;
     setWorkspaceId(currentWorkspace);
-    const [orderResult, contactResult, paymentResult, movementResult, lineResult, expenseResult] = await Promise.all([
+    const [orderResult, contactResult, paymentResult, movementResult, lineResult, expenseResult, doorCostResult] = await Promise.all([
       supabase.from("orders").select("id,order_number,order_type,order_date,total,status,production_stage,contact_id").eq("workspace_id", currentWorkspace).order("order_date", { ascending: false }),
       supabase.from("contacts").select("id,name,address").eq("workspace_id", currentWorkspace),
       supabase.from("payments").select("id,direction,amount,paid_at").eq("workspace_id", currentWorkspace).order("paid_at", { ascending: false }),
       supabase.from("stock_movements").select("id,item_id,order_id,movement_type,quantity,occurred_at,notes").eq("workspace_id", currentWorkspace).order("occurred_at", { ascending: false }),
       supabase.from("order_lines").select("order_id,item_id,description,quantity,unit_price"),
       supabase.from("expenses").select("id,title,category,amount,occurred_at").eq("workspace_id", currentWorkspace).order("occurred_at", { ascending: false }),
+      supabase.from("order_line_costs").select("order_id,total_cost").eq("workspace_id", currentWorkspace),
     ]);
-    const failed = orderResult.error || contactResult.error || paymentResult.error || movementResult.error || lineResult.error || expenseResult.error;
+    const failed = orderResult.error || contactResult.error || paymentResult.error || movementResult.error || lineResult.error || expenseResult.error || doorCostResult.error;
     if (failed) { setError("دریافت اطلاعات گزارش‌ها انجام نشد: " + failed.message); setLoading(false); return; }
     setOrders((orderResult.data ?? []) as OrderRow[]);
     setContacts((contactResult.data ?? []) as ContactRow[]);
@@ -128,6 +131,7 @@ export default function ReportsPage() {
     setMovements((movementResult.data ?? []) as MovementRow[]);
     setLines((lineResult.data ?? []) as LineRow[]);
     setExpenses((expenseResult.data ?? []) as ExpenseRow[]);
+    setDoorCosts((doorCostResult.data ?? []) as DoorCostRow[]);
     setLoading(false);
   }, []);
 
@@ -188,8 +192,11 @@ export default function ReportsPage() {
     }).filter(m => m.unitCost > 0);
     const salesInRangeIds = new Set(sales.map(o => o.id));
     const orderMaterialCosts = new Map<string, number>();
+    const manualDoorCosts = doorCosts.filter(row => salesInRangeIds.has(row.order_id));
+    manualDoorCosts.forEach(row => orderMaterialCosts.set(row.order_id, (orderMaterialCosts.get(row.order_id) ?? 0) + Number(row.total_cost)));
     const orderUncostedCounts = new Map<string, number>();
     const orderConsumptionCounts = new Map<string, number>();
+    manualDoorCosts.forEach(row => orderConsumptionCounts.set(row.order_id, (orderConsumptionCounts.get(row.order_id) ?? 0) + 1));
     let uncostedConsumptionCount = 0;
     const allSaleOrderIds = new Set(activeOrders.filter(o => o.order_type === "sale").map(o => o.id));
     // هزینه مواد سفارش‌های بازه بر اساس تمام حواله‌های متصل به همان سفارش محاسبه می‌شود؛
@@ -233,7 +240,7 @@ export default function ReportsPage() {
       };
     }).sort((a,b) => b.revenue - a.revenue);
     return { sales, purchases, salesTotal, purchaseTotal, received, paid, expensesTotal, periodExpenses, expenseCategories, regions, stages: [...stages.entries()].map(([key,count])=>({name:stageNames[key] ?? key,count})), topProducts, incoming, outgoing, countAdjustments, periodPayments, periodMovements, materialCostTotal, orderProfitRows, uncostedConsumptionCount, unlinkedConsumptionCount };
-  }, [orders, contacts, payments, movements, lines, expenses, fromDate, toDate]);
+  }, [orders, contacts, payments, movements, lines, expenses, doorCosts, fromDate, toDate]);
 
   const maxRegion = Math.max(1, ...report.regions.map(r => r.count));
   const periodDescription = fromDate === toDate ? jalaliDisplay(fromDate) : jalaliDisplay(fromDate) + " تا " + jalaliDisplay(toDate);
@@ -276,7 +283,7 @@ export default function ReportsPage() {
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="font-black text-[#173452]">بهای مواد و سود اولیه سفارش‌ها</h2>
-          <p className="mt-1 text-xs leading-6 text-slate-500">برای هر سفارش، مبلغ فروش منهای بهای مواد مصرفی و ضایعات ثبت‌شده نمایش داده می‌شود. بهای مواد برآوردی و بر اساس میانگین قیمت خریدهای دارای رسید تا تاریخ مصرف است.</p>
+          <p className="mt-1 text-xs leading-6 text-slate-500">برای هر سفارش، مبلغ فروش منهای بهای مواد ثبت‌شده نمایش داده می‌شود. مواد درب از قیمت‌های دستی پروفیل، شیشه و ست یراق محاسبه می‌شوند؛ سایر مواد بر اساس میانگین قیمت خریدهای دارای رسید محاسبه می‌شوند.</p>
           <div className="mt-3 text-xl font-black text-[#173e68]">{faMoney(report.materialCostTotal)} <span className="text-xs font-semibold">تومان بهای مواد در سفارش‌های این بازه</span></div>
           {report.orderProfitRows.length ? <div className="mt-3 divide-y divide-slate-100">{report.orderProfitRows.map(row => <div key={row.orderNumber} className="py-3">
             <div className="flex items-center justify-between gap-2"><b className="text-sm text-[#173452]">{row.orderNumber}</b><span className={"rounded-lg px-2 py-1 text-[10px] font-bold " + (row.complete ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")}>{row.complete ? "هزینه مواد ثبت شده" : row.usageCount === 0 ? "مصرف ثبت نشده" : "بهای برخی مواد نامشخص"}</span></div>
@@ -323,7 +330,7 @@ export default function ReportsPage() {
         <h2 className="font-black text-[#173452]">پرفروش‌ترین اقلام سفارش‌ها</h2><p className="mt-1 text-xs text-slate-500">بر اساس تعداد ثبت‌شده در ردیف سفارش‌های فروش</p>
         {report.topProducts.length ? <div className="mt-3 divide-y divide-slate-100">{report.topProducts.map((item,i) => <div key={item.name} className="flex items-center justify-between gap-3 py-3"><div className="flex min-w-0 items-center gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-black text-blue-700">{faCount(i+1)}</span><span className="truncate text-sm font-semibold text-slate-700">{item.name}</span></div><b className="shrink-0 text-sm text-[#173e68]">{faCount(item.quantity)}</b></div>)}</div> : <Empty text="برای این بازه ردیف سفارش فروش ثبت نشده است." />}
       </section>
-      <div className="rounded-xl bg-blue-50 px-4 py-3 text-xs leading-6 text-blue-800">توجه: بهای مواد فقط از حواله‌های خروجی محاسبه می‌شود که به سفارش فروش وصل باشند و برای کالای آن‌ها رسید خریدِ دارای قیمت ثبت شده باشد. هزینه‌های جاری کارگاه جداگانه‌اند؛ هنوز دستمزد مستقیم و سایر هزینه‌های تولید در بهای تمام‌شده منظور نشده‌اند.</div>
+      <div className="rounded-xl bg-blue-50 px-4 py-3 text-xs leading-6 text-blue-800">توجه: بهای مواد درب از قیمت‌های دستی ثبت‌شده در مصرف مواد محاسبه می‌شود؛ بهای سایر محصولات بر اساس حواله‌های خروجی متصل به سفارش و رسید خرید قیمت‌دار محاسبه می‌شود. هزینه‌های جاری کارگاه جداگانه‌اند و هنوز دستمزد مستقیم و سایر هزینه‌های تولید در بهای تمام‌شده منظور نشده‌اند.</div>
     </>}
   </main>;
 }
