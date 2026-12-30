@@ -319,7 +319,7 @@ export default function OrderConsumptionPage() {
             const rows = materials[line.id] ?? [];
             const hasSavedUsage = movements.some(row => row.order_line_id === line.id &&
               (row.movement_type === "consumption" || row.movement_type === "waste"));
-            const isUpvcDoor = /درب\\s*UPVC|درب سرویس/i.test(line.description);
+            const isUpvcDoor = /درب\s*UPVC|درب سرویس/i.test(line.description);
             const door = doorCosts[line.id] ?? emptyDoorCost();
             const profilesTotal = door.profiles.reduce((sum, p) => sum + numeric(p.quantity || "0") * numeric(p.unitPrice || "0"), 0);
             const glassesTotal = door.glasses.reduce((sum, g) => sum + numeric(g.area || "0") * numeric(g.unitPrice || "0"), 0);
