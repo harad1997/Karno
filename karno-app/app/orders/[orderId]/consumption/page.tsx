@@ -101,7 +101,7 @@ export default function OrderConsumptionPage() {
     setMovements(movementRows);
     setPaymentReceived((paymentData ?? []).length > 0);
     const savedDoorCosts: Record<string, DoorCostDetails> = {};
-    (doorCostData ?? []).forEach((row: { order_line_id: string; details: Partial<DoorCostDetails> | null }) => {
+    ((doorCostData ?? []) as { order_line_id: string; details: Partial<DoorCostDetails> | null }[]).forEach(row => {
       const details = row.details;
       const fallback = emptyDoorCost();
       if (!details || details.model !== "لولایی") { savedDoorCosts[row.order_line_id] = fallback; return; }
