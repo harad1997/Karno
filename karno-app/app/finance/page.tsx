@@ -1,10 +1,11 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Contact = { id: string; name: string; phone: string | null; is_customer: boolean; is_supplier: boolean };
 type Order = { id: string; order_number: string; order_type: "sale" | "purchase"; total: number; contact_id: string | null; order_date: string };
+type PaymentAttachment = { id: string; file_name: string; storage_key: string; content_type: string | null; file_size_bytes: number | null; created_at: string; document_type: string };
 type Payment = {
   id: string; contact_id: string | null; order_id: string | null; direction: "received" | "paid";
   amount: number; payment_method: "cash" | "bank_transfer" | "card" | "cheque" | "other";
@@ -83,6 +84,9 @@ export default function FinancePage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Payment | null>(null);
   const [viewing, setViewing] = useState<Payment | null>(null);
+  const [paymentAttachments, setPaymentAttachments] = useState<PaymentAttachment[]>([]);
+  const [paymentAttachmentsLoading, setPaymentAttachmentsLoading] = useState(false);
+  const [paymentAttachmentUploading, setPaymentAttachmentUploading] = useState(false);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [direction, setDirection] = useState<"received" | "paid">("received");
@@ -153,9 +157,100 @@ export default function FinancePage() {
     if (result.error) { setError("ثبت اطلاعات مالی انجام نشد: " + result.error.message); setSaving(false); return; }
     setMessage(editing ? "تراکنش مالی ویرایش شد." : "تراکنش مالی ثبت شد."); setShowForm(false); resetForm(); await loadData(); setSaving(false);
   }
+  async function openPayment(payment: Payment) {
+    setViewing(payment);
+    setPaymentAttachments([]);
+    setPaymentAttachmentsLoading(true);
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) { setPaymentAttachmentsLoading(false); return; }
+    const { data, error: attachmentError } = await supabase.from("attachments")
+      .select("id, file_name, storage_key, content_type, file_size_bytes, created_at, document_type")
+      .eq("payment_id", payment.id).order("created_at", { ascending: false });
+    if (attachmentError) setError("دریافت رسیدهای تراکنش انجام نشد: " + attachmentError.message);
+    else setPaymentAttachments((data ?? []) as PaymentAttachment[]);
+    setPaymentAttachmentsLoading(false);
+  }
+
+  async function uploadPaymentAttachment(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    if (!files.length || !viewing || !workspaceId) return;
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+    const invalid = files.find(file => !allowedTypes.includes(file.type) || file.size > 20 * 1024 * 1024);
+    if (invalid) {
+      setError("فقط JPG، PNG، WEBP و PDF تا حجم ۲۰ مگابایت برای هر فایل قابل بارگذاری است.");
+      event.target.value = "";
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setError(""); setMessage(""); setPaymentAttachmentUploading(true);
+    const added: PaymentAttachment[] = [];
+    try {
+      for (const file of files) {
+        const ext = (file.name.split(".").pop() || "file").toLowerCase().replace(/[^a-z0-9]/g, "") || "file";
+        const key = workspaceId + "/payment-" + viewing.id + "/" + crypto.randomUUID() + "." + ext;
+        const { error: uploadError } = await supabase.storage.from("karno-attachments")
+          .upload(key, file, { contentType: file.type, upsert: false });
+        if (uploadError) throw uploadError;
+        const { data, error: insertError } = await supabase.from("attachments").insert({
+          workspace_id: workspaceId,
+          payment_id: viewing.id,
+          file_name: file.name,
+          storage_key: key,
+          content_type: file.type,
+          file_size_bytes: file.size,
+          document_type: "رسید پرداخت",
+        }).select("id, file_name, storage_key, content_type, file_size_bytes, created_at, document_type").single();
+        if (insertError) {
+          await supabase.storage.from("karno-attachments").remove([key]);
+          throw insertError;
+        }
+        added.push(data as PaymentAttachment);
+      }
+      setPaymentAttachments(current => [...added, ...current]);
+      setMessage("رسید تراکنش با موفقیت بارگذاری شد.");
+    } catch (failure) {
+      setError("بارگذاری رسید انجام نشد: " + (failure instanceof Error ? failure.message : "خطای نامشخص"));
+      if (added.length) setPaymentAttachments(current => [...added, ...current]);
+    } finally {
+      setPaymentAttachmentUploading(false);
+      event.target.value = "";
+    }
+  }
+
+  async function downloadPaymentAttachment(attachment: PaymentAttachment) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const { data, error: linkError } = await supabase.storage.from("karno-attachments")
+      .createSignedUrl(attachment.storage_key, 60);
+    if (linkError || !data?.signedUrl) {
+      setError("دریافت فایل انجام نشد: " + (linkError?.message ?? "لینک ساخته نشد."));
+      return;
+    }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  }
+
+  async function deletePaymentAttachment(attachment: PaymentAttachment) {
+    if (!window.confirm("این رسید از تراکنش حذف شود؟")) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const { error: storageError } = await supabase.storage.from("karno-attachments").remove([attachment.storage_key]);
+    if (storageError) { setError("حذف فایل انجام نشد: " + storageError.message); return; }
+    const { error: rowError } = await supabase.from("attachments").delete().eq("id", attachment.id);
+    if (rowError) { setError("فایل حذف شد اما رکورد آن پاک نشد: " + rowError.message); return; }
+    setPaymentAttachments(current => current.filter(item => item.id !== attachment.id));
+  }
+
   async function deletePayment(payment: Payment) {
     if (!window.confirm("این تراکنش مالی حذف شود؟ مانده حساب دوباره محاسبه خواهد شد.")) return;
     const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) return;
+    const { data: linkedFiles, error: filesError } = await supabase.from("attachments").select("storage_key").eq("payment_id", payment.id);
+    if (filesError) { setError("بررسی رسیدهای تراکنش انجام نشد: " + filesError.message); return; }
+    const keys = (linkedFiles ?? []).map(item => item.storage_key);
+    if (keys.length) {
+      const { error: storageError } = await supabase.storage.from("karno-attachments").remove(keys);
+      if (storageError) { setError("رسیدهای تراکنش حذف نشدند: " + storageError.message); return; }
+    }
     const { error: deleteError } = await supabase.from("payments").delete().eq("id", payment.id).eq("workspace_id", workspaceId);
     if (deleteError) { setError("حذف تراکنش انجام نشد: " + deleteError.message); return; }
     setMessage("تراکنش حذف شد و مانده حساب دوباره محاسبه شد."); setViewing(null); await loadData();
@@ -192,9 +287,14 @@ export default function FinancePage() {
       <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-black text-[#173452]">فهرست دریافت‌ها و پرداخت‌ها</h2><p className="mt-1 text-[11px] text-slate-400">{filteredPayments.length.toLocaleString("fa-IR")} تراکنش</p></div><input value={search} onChange={e => setSearch(e.target.value)} placeholder="جست‌وجوی نام، سفارش یا شماره پیگیری..." className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs sm:max-w-xs"/></div>
         <div className="mt-3 flex flex-wrap gap-2">{[{v:"all",l:"همه"},{v:"received",l:"دریافت‌ها"},{v:"paid",l:"پرداخت‌ها"}].map(x => <button key={x.v} type="button" onClick={() => setFilter(x.v)} className={"rounded-lg px-4 py-2 text-xs font-semibold " + (filter === x.v ? "bg-[#173452] text-white" : "bg-slate-100 text-slate-600")}>{x.l}</button>)}</div>
-        {loading ? <p className="py-10 text-center text-xs text-slate-400">در حال دریافت اطلاعات مالی...</p> : filteredPayments.length === 0 ? <p className="py-10 text-center text-xs text-slate-400">تراکنشی برای نمایش وجود ندارد.</p> : <div className="mt-3 divide-y divide-slate-100">{filteredPayments.map(p => { const contact = p.contact_id ? contactMap.get(p.contact_id) : null; const order = p.order_id ? orderMap.get(p.order_id) : null; return <article key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><b className="text-sm">{contact?.name ?? "شخص حذف‌شده"}</b><div className="mt-1 text-[11px] text-slate-500">{solarDate(p.paid_at)}{order ? " · سفارش " + order.order_number : ""} · {methods.find(m => m.value === p.payment_method)?.label}</div><div className="mt-1 text-[10px] text-slate-400">{p.bank_name ?? ""}{p.tracking_number ? " · پیگیری: " + p.tracking_number : ""}{p.cheque_sayad_number ? " · صیاد: " + p.cheque_sayad_number : ""}</div></div><div className="flex flex-wrap items-center gap-2"><b className={"text-sm " + (p.direction === "received" ? "text-emerald-700" : "text-amber-700")}>{money(Number(p.amount))} تومان</b><span className={"rounded-lg px-2.5 py-2 text-[10px] font-semibold " + (p.direction === "received" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")}>{p.direction === "received" ? "دریافت" : "پرداخت"}</span><button type="button" onClick={() => setViewing(p)} className="rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-semibold">نمایش</button><button type="button" onClick={() => startEdit(p)} className="rounded-lg border border-blue-200 px-3 py-2 text-[10px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deletePayment(p)} className="rounded-lg border border-red-200 px-3 py-2 text-[10px] font-semibold text-red-600">حذف</button></div></article>; })}</div>}
+        {loading ? <p className="py-10 text-center text-xs text-slate-400">در حال دریافت اطلاعات مالی...</p> : filteredPayments.length === 0 ? <p className="py-10 text-center text-xs text-slate-400">تراکنشی برای نمایش وجود ندارد.</p> : <div className="mt-3 divide-y divide-slate-100">{filteredPayments.map(p => { const contact = p.contact_id ? contactMap.get(p.contact_id) : null; const order = p.order_id ? orderMap.get(p.order_id) : null; return <article key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><b className="text-sm">{contact?.name ?? "شخص حذف‌شده"}</b><div className="mt-1 text-[11px] text-slate-500">{solarDate(p.paid_at)}{order ? " · سفارش " + order.order_number : ""} · {methods.find(m => m.value === p.payment_method)?.label}</div><div className="mt-1 text-[10px] text-slate-400">{p.bank_name ?? ""}{p.tracking_number ? " · پیگیری: " + p.tracking_number : ""}{p.cheque_sayad_number ? " · صیاد: " + p.cheque_sayad_number : ""}</div></div><div className="flex flex-wrap items-center gap-2"><b className={"text-sm " + (p.direction === "received" ? "text-emerald-700" : "text-amber-700")}>{money(Number(p.amount))} تومان</b><span className={"rounded-lg px-2.5 py-2 text-[10px] font-semibold " + (p.direction === "received" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")}>{p.direction === "received" ? "دریافت" : "پرداخت"}</span><button type="button" onClick={() => openPayment(p)} className="rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-semibold">نمایش</button><button type="button" onClick={() => startEdit(p)} className="rounded-lg border border-blue-200 px-3 py-2 text-[10px] font-semibold text-blue-700">ویرایش</button><button type="button" onClick={() => deletePayment(p)} className="rounded-lg border border-red-200 px-3 py-2 text-[10px] font-semibold text-red-600">حذف</button></div></article>; })}</div>}
       </section>
-      {viewing && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-3" onClick={() => setViewing(null)}><section role="dialog" aria-modal="true" onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl"><div className="flex items-center justify-between"><h2 className="font-black text-[#173452]">جزئیات تراکنش</h2><button type="button" onClick={() => setViewing(null)} className="text-slate-500">✕</button></div><div className="mt-4 space-y-3 text-xs"><div>شخص: <b>{viewing.contact_id ? contactMap.get(viewing.contact_id)?.name : "—"}</b></div><div>نوع: <b>{viewing.direction === "received" ? "دریافت از مشتری" : "پرداخت به فروشنده"}</b></div><div>مبلغ: <b>{money(Number(viewing.amount))} تومان</b></div><div>تاریخ: <b>{solarDate(viewing.paid_at)}</b></div><div>سفارش: <b>{viewing.order_id ? orderMap.get(viewing.order_id)?.order_number : "بدون اتصال"}</b></div><div>روش: <b>{methods.find(m => m.value === viewing.payment_method)?.label}</b></div><div>بانک: <b>{viewing.bank_name || "—"}</b></div><div>شماره پیگیری: <b>{viewing.tracking_number || "—"}</b></div><div>شماره صیاد: <b>{viewing.cheque_sayad_number || "—"}</b></div><div>توضیحات: <b>{viewing.notes || "—"}</b></div></div><div className="mt-5 flex gap-2"><button type="button" onClick={() => startEdit(viewing)} className="rounded-xl bg-[#2871ca] px-4 py-2.5 text-xs font-bold text-white">ویرایش</button><button type="button" onClick={() => setViewing(null)} className="rounded-xl border px-4 py-2.5 text-xs">بستن</button></div></section></div>}
+      {viewing && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-3" onClick={() => setViewing(null)}><section role="dialog" aria-modal="true" onClick={e => e.stopPropagation()} className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"><div className="flex items-center justify-between"><h2 className="font-black text-[#173452]">جزئیات تراکنش</h2><button type="button" onClick={() => setViewing(null)} className="text-slate-500">✕</button></div><div className="mt-4 space-y-3 text-xs"><div>شخص: <b>{viewing.contact_id ? contactMap.get(viewing.contact_id)?.name : "—"}</b></div><div>نوع: <b>{viewing.direction === "received" ? "دریافت از مشتری" : "پرداخت به فروشنده"}</b></div><div>مبلغ: <b>{money(Number(viewing.amount))} تومان</b></div><div>تاریخ: <b>{solarDate(viewing.paid_at)}</b></div><div>سفارش: <b>{viewing.order_id ? orderMap.get(viewing.order_id)?.order_number : "بدون اتصال"}</b></div><div>روش: <b>{methods.find(m => m.value === viewing.payment_method)?.label}</b></div><div>بانک: <b>{viewing.bank_name || "—"}</b></div><div>شماره پیگیری: <b>{viewing.tracking_number || "—"}</b></div><div>شماره صیاد: <b>{viewing.cheque_sayad_number || "—"}</b></div><div>توضیحات: <b>{viewing.notes || "—"}</b></div></div>
+        <div className="mt-5 rounded-xl border border-blue-100 bg-slate-50 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-xs font-black text-[#173452]">رسیدهای این تراکنش</h3><p className="mt-1 text-[10px] text-slate-500">هر پرداخت رسید مستقل خودش را دارد.</p></div><label className={`cursor-pointer rounded-lg bg-[#2871ca] px-3 py-2 text-[10px] font-bold text-white ${paymentAttachmentUploading ? "pointer-events-none opacity-50" : ""}`}>{paymentAttachmentUploading ? "در حال بارگذاری..." : "+ افزودن رسید"}<input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" disabled={paymentAttachmentUploading} onChange={uploadPaymentAttachment}/></label></div>
+          {paymentAttachmentsLoading ? <p className="py-4 text-center text-xs text-slate-400">در حال دریافت رسیدها...</p> : paymentAttachments.length === 0 ? <p className="py-4 text-center text-xs text-slate-400">برای این تراکنش هنوز رسیدی ثبت نشده است.</p> : <div className="mt-2 divide-y divide-slate-200">{paymentAttachments.map(file => <div key={file.id} className="flex items-center justify-between gap-2 py-2"><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-bold">{file.file_name}</div><div className="mt-1 text-[10px] text-slate-400">{file.file_size_bytes ? (file.file_size_bytes / 1024 / 1024).toFixed(1) + " مگابایت" : "—"} · {solarDate(file.created_at.slice(0,10))}</div></div><div className="flex gap-1"><button type="button" onClick={() => downloadPaymentAttachment(file)} className="rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] text-blue-700">دریافت</button><button type="button" onClick={() => deletePaymentAttachment(file)} className="rounded-lg border border-red-200 px-2 py-1.5 text-[10px] text-red-600">حذف</button></div></div>)}</div>}
+        </div>
+        <div className="mt-5 flex gap-2"><button type="button" onClick={() => startEdit(viewing)} className="rounded-xl bg-[#2871ca] px-4 py-2.5 text-xs font-bold text-white">ویرایش</button><button type="button" onClick={() => setViewing(null)} className="rounded-xl border px-4 py-2.5 text-xs">بستن</button></div></section></div>}>}
     </div>
   </main>;
 }
