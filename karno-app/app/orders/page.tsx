@@ -728,6 +728,8 @@ export default function OrdersPage() {
                     </label>
                   </div>
                 </div>
+                {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2 text-xs leading-5 text-red-700">{error}</p>}
+                {message && <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-2 text-xs leading-5 text-emerald-700">{message}</p>}
                 {attachmentsLoading ? <p className="py-4 text-center text-xs text-slate-400">در حال دریافت پیوست‌ها...</p> : attachments.length === 0 ? (
                   <p className="py-4 text-center text-xs text-slate-400">هنوز فایلی برای این سفارش ثبت نشده است.</p>
                 ) : (
