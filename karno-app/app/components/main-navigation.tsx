@@ -13,6 +13,7 @@ const sections = [
   { title: "مالی و حسابداری", href: "/finance", icon: "ت" },
   { title: "هزینه‌های کارگاه", href: "/expenses", icon: "−" },
   { title: "کالاها و خدمات", href: "/items", icon: "◇" },
+  { title: "مشخصات اجزا", href: "/component-prices", icon: "▧" },
   { title: "گزارش‌ها", href: "/reports", icon: "▥" },
   { title: "تنظیمات", href: "/account", icon: "⚙" },
 ];
