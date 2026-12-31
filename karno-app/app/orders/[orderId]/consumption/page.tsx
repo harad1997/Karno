@@ -348,6 +348,7 @@ export default function OrderConsumptionPage() {
                 </div>
                 <span className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700"><span>ثبت مواد و ضایعات</span><span className="transition-transform group-open:rotate-180">⌄</span></span>
               </summary>
+              <div className="mt-3 flex justify-end"><button type="button" disabled={!paymentReceived} onClick={() => addMaterial(line.id)} className="rounded-xl border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 disabled:opacity-40">+ افزودن ماده</button></div>
 
               {rows.length === 0 ? <p className="py-6 text-center text-xs text-slate-400">هنوز ماده‌ای برای این محصول ثبت نشده است.</p> : <div className="mt-3 space-y-3">
                 {rows.map(row => {
