@@ -1,11 +1,12 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Customer = { id: string; name: string; phone: string | null };
+type OrderAttachment = { id: string; file_name: string; storage_key: string; content_type: string | null; file_size_bytes: number | null; created_at: string; document_type: string };
 type OrderLine = {
   key: number;
   description: string;
@@ -192,6 +193,10 @@ export default function OrdersPage() {
   const [viewLoading, setViewLoading] = useState(false);
   const invoiceRef = useRef<HTMLDivElement>(null);
   const [imageSaving, setImageSaving] = useState(false);
+  const [attachments, setAttachments] = useState<OrderAttachment[]>([]);
+  const [attachmentsLoading, setAttachmentsLoading] = useState(false);
+  const [attachmentUploading, setAttachmentUploading] = useState(false);
+  const [documentType, setDocumentType] = useState("سند سفارش");
 
   const loadData = useCallback(async () => {
     setError("");
@@ -277,14 +282,106 @@ export default function OrdersPage() {
     if (!supabase) return;
     setViewingOrder(order);
     setViewingLines([]);
+    setAttachments([]);
     setViewLoading(true);
-    const { data, error: viewError } = await supabase.from("order_lines")
-      .select("description, quantity, unit, width_mm, height_mm, unit_price, line_total, product_color")
-      .eq("order_id", order.id).order("created_at", { ascending: true });
-    if (viewError) setError("نمایش جزئیات سفارش انجام نشد: " + viewError.message);
-    else setViewingLines((data ?? []) as typeof viewingLines);
+    setAttachmentsLoading(true);
+    const [linesResult, attachmentsResult] = await Promise.all([
+      supabase.from("order_lines").select("description, quantity, unit, width_mm, height_mm, unit_price, line_total, product_color")
+        .eq("order_id", order.id).order("created_at", { ascending: true }),
+      supabase.from("attachments").select("id, file_name, storage_key, content_type, file_size_bytes, created_at, document_type")
+        .eq("order_id", order.id).order("created_at", { ascending: false }),
+    ]);
+    if (linesResult.error) setError("نمایش جزئیات سفارش انجام نشد: " + linesResult.error.message);
+    else setViewingLines((linesResult.data ?? []) as typeof viewingLines);
+    if (attachmentsResult.error) setError("دریافت پیوست‌های سفارش انجام نشد: " + attachmentsResult.error.message);
+    else setAttachments((attachmentsResult.data ?? []) as OrderAttachment[]);
     setViewLoading(false);
+    setAttachmentsLoading(false);
   }
+
+  async function uploadAttachment(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file || !viewingOrder || !workspaceId) return;
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+    if (!allowedTypes.includes(file.type)) {
+      setError("فقط فایل‌های JPG، PNG، WEBP و PDF قابل بارگذاری هستند.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setError("حجم هر فایل نباید بیشتر از ۲۰ مگابایت باشد.");
+      event.target.value = "";
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setError("");
+    setAttachmentUploading(true);
+    const extension = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : "file";
+    const safeExtension = (extension || "file").replace(/[^a-z0-9]/g, "") || "file";
+    const storageKey = workspaceId + "/" + viewingOrder.id + "/" + crypto.randomUUID() + "." + safeExtension;
+    try {
+      const { error: uploadError } = await supabase.storage.from("karno-attachments")
+        .upload(storageKey, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      const { data: savedAttachment, error: saveError } = await supabase.from("attachments").insert({
+        workspace_id: workspaceId,
+        order_id: viewingOrder.id,
+        file_name: file.name,
+        storage_key: storageKey,
+        content_type: file.type,
+        file_size_bytes: file.size,
+        document_type: documentType,
+      }).select("id, file_name, storage_key, content_type, file_size_bytes, created_at, document_type").single();
+      if (saveError) {
+        await supabase.storage.from("karno-attachments").remove([storageKey]);
+        throw saveError;
+      }
+      setAttachments((current) => [savedAttachment as OrderAttachment, ...current]);
+      setMessage("فایل با موفقیت به سفارش پیوست شد.");
+    } catch (uploadFailure) {
+      setError("بارگذاری فایل انجام نشد: " + (uploadFailure instanceof Error ? uploadFailure.message : "خطای نامشخص"));
+    } finally {
+      setAttachmentUploading(false);
+      event.target.value = "";
+    }
+  }
+
+  async function downloadAttachment(attachment: OrderAttachment) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    const { data, error: linkError } = await supabase.storage.from("karno-attachments")
+      .createSignedUrl(attachment.storage_key, 60);
+    if (linkError || !data?.signedUrl) {
+      setError("دریافت لینک فایل انجام نشد: " + (linkError?.message ?? "لینک ساخته نشد."));
+      return;
+    }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  }
+
+  async function deleteAttachment(attachment: OrderAttachment) {
+    if (!window.confirm("این فایل از پیوست‌های سفارش حذف شود؟")) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setError("");
+    const { error: storageError } = await supabase.storage.from("karno-attachments").remove([attachment.storage_key]);
+    if (storageError) {
+      setError("حذف فایل از فضای ذخیره‌سازی انجام نشد: " + storageError.message);
+      return;
+    }
+    const { error: rowError } = await supabase.from("attachments").delete().eq("id", attachment.id);
+    if (rowError) {
+      setError("فایل حذف شد، اما ثبت اطلاعات پیوست پاک نشد: " + rowError.message);
+      return;
+    }
+    setAttachments((current) => current.filter((item) => item.id !== attachment.id));
+    setMessage("پیوست حذف شد.");
+  }
+
+  const attachmentSize = (bytes: number | null) => {
+    if (!bytes) return "—";
+    return bytes >= 1024 * 1024 ? (bytes / (1024 * 1024)).toFixed(1) + " مگابایت" : Math.max(1, Math.round(bytes / 1024)) + " کیلوبایت";
+  };
 
   async function downloadOrderImage() {
     if (!invoiceRef.current) return;
@@ -609,6 +706,47 @@ export default function OrdersPage() {
                   <button type="button" onClick={() => setViewingOrder(null)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">بستن</button>
                 </div>
               </div>
+              <section className="mb-4 rounded-xl border border-blue-100 bg-white p-3 print:hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-[#173452]">پیوست‌های سفارش</h3>
+                    <p className="mt-1 text-[11px] text-slate-500">فاکتور، رسید پرداخت، عکس و اسناد مرتبط؛ حداکثر ۲۰ مگابایت برای هر فایل</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select value={documentType} onChange={(event) => setDocumentType(event.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs">
+                      <option value="فاکتور">فاکتور</option>
+                      <option value="رسید پرداخت">رسید پرداخت</option>
+                      <option value="تصویر">تصویر</option>
+                      <option value="سند سفارش">سند سفارش</option>
+                      <option value="سایر">سایر</option>
+                    </select>
+                    <label className={`cursor-pointer rounded-lg bg-[#2871ca] px-3 py-2 text-xs font-bold text-white ${attachmentUploading ? "pointer-events-none opacity-50" : ""}`}>
+                      {attachmentUploading ? "در حال بارگذاری..." : "+ افزودن فایل"}
+                      <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden"
+                        disabled={attachmentUploading} onChange={uploadAttachment} />
+                    </label>
+                  </div>
+                </div>
+                {attachmentsLoading ? <p className="py-4 text-center text-xs text-slate-400">در حال دریافت پیوست‌ها...</p> : attachments.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-slate-400">هنوز فایلی برای این سفارش ثبت نشده است.</p>
+                ) : (
+                  <div className="mt-3 divide-y divide-slate-100">
+                    {attachments.map((attachment) => (
+                      <div key={attachment.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-bold text-slate-700">{attachment.file_name}</div>
+                          <div className="mt-1 text-[10px] text-slate-400">{attachment.document_type} · {attachmentSize(attachment.file_size_bytes)} · {new Intl.DateTimeFormat("fa-IR", { dateStyle: "short" }).format(new Date(attachment.created_at))}</div>
+                        </div>
+                        <div className="flex shrink-0 gap-1.5">
+                          <button type="button" onClick={() => downloadAttachment(attachment)} className="rounded-lg border border-blue-200 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700">دریافت</button>
+                          <button type="button" onClick={() => deleteAttachment(attachment)} className="rounded-lg border border-red-200 px-2.5 py-1.5 text-[11px] font-semibold text-red-600">حذف</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
               <div id="sale-invoice-print" ref={invoiceRef} dir="rtl" className="mx-auto rounded-xl border border-slate-200 bg-white p-4 text-slate-800 shadow-sm sm:p-7">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#173452] pb-4">
                   <div><h1 className="text-lg font-black text-[#173452]">تولیدی درب و پنجره دوجداره UPVC اطلس</h1><p className="mt-2 text-sm font-bold text-slate-600">فاکتور فروش</p></div>
