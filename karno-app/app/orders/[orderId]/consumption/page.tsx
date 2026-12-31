@@ -6,12 +6,12 @@ import { useParams } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Order = { id: string; order_number: string; order_date: string; contact_id: string | null; customer_name: string };
-type OrderLine = { id: string; description: string; quantity: number; unit: string; width_mm: number | null; height_mm: number | null };
+type OrderLine = { id: string; description: string; quantity: number; unit: string; width_mm: number | null; height_mm: number | null; product_color: string | null };
 type Item = { id: string; name: string; unit: string; item_type: string };
 type Movement = { id: string; order_line_id: string | null; order_id: string | null; item_id: string; quantity: number; occurred_at: string; movement_type: "receipt" | "consumption" | "adjustment" | "return" | "waste"; notes: string | null };
 type ReceiptPrice = { item_id: string; occurred_at: string; quantity: number; unitCost: number };
 type MaterialRow = { key: number; itemId: string; consumed: string; waste: string; notes: string };
-type DoorProfile = { name: string; quantity: string; unitPrice: string };
+type DoorProfile = { name: string; quantity: string; unitPrice: string; color: string };
 type DoorGlass = { key: number; group: string; type: string; area: string; unitPrice: string };
 type DoorCostDetails = { model: "لولایی"; profiles: DoorProfile[]; glasses: DoorGlass[]; hardwareType: string; hardwarePrice: string };
 const doorProfileNames = ["پروفیل قاب (فریم)", "پروفیل میانی (مولیون)", "پروفیل بازشو درب (سش درب)", "زهوار", "پانل", "کانکتور پروفیل میانی (مولیون)"];
@@ -21,7 +21,7 @@ const doorGlassTypes: Record<string, string[]> = {
   "سه‌جداره ۳۴ میلی‌متر": ["ساده ۴ + دکراتیو + آینه ۴ + مشجر ۴", "ساده ۴ + دکراتیو + آینه ۴ + آینه ۴", "ساده ۴ + دکراتیو + ساتینا ۴ + ساتینا ۴"]
 };
 const doorHardwareTypes = ["درب سرویس", "درب قفل‌دار دو زبانه", "درب کشویی", "درب بالکنی", "درب آکاردئونی"];
-const emptyDoorCost = (): DoorCostDetails => ({ model: "لولایی", profiles: doorProfileNames.map(name => ({ name, quantity: "", unitPrice: "" })), glasses: [], hardwareType: "درب سرویس", hardwarePrice: "" });
+const emptyDoorCost = (color = "سفید", prices: Record<string, number> = {}): DoorCostDetails => ({ model: "لولایی", profiles: doorProfileNames.map(name => ({ name, quantity: "", unitPrice: prices["profile|" + name + "|" + color] ? formatMoneyInput(String(prices["profile|" + name + "|" + color])) : "", color })), glasses: [], hardwareType: "درب سرویس", hardwarePrice: prices["hardware|درب سرویس"] ? formatMoneyInput(String(prices["hardware|درب سرویس"])) : "" });
 const formatMoneyInput = (value: string) => {
   const digits = value.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^0-9]/g, "");
   return digits ? new Intl.NumberFormat("fa-IR").format(Number(digits)) : "";
@@ -54,6 +54,7 @@ export default function OrderConsumptionPage() {
   const [receiptPrices, setReceiptPrices] = useState<ReceiptPrice[]>([]);
   const [materials, setMaterials] = useState<Record<string, MaterialRow[]>>({});
   const [doorCosts, setDoorCosts] = useState<Record<string, DoorCostDetails>>({});
+  const [componentPrices, setComponentPrices] = useState<Record<string, number>>({});
   const [expandedMaterials, setExpandedMaterials] = useState<Record<string, number[]>>({});
   const [paymentReceived, setPaymentReceived] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -80,7 +81,7 @@ export default function OrderConsumptionPage() {
       { data: paymentData, error: paymentError }, { data: doorCostData, error: doorCostError }] = await Promise.all([
       supabase.from("orders").select("id, order_number, order_date, contact_id").eq("id", orderId)
         .eq("workspace_id", currentWorkspaceId).eq("order_type", "sale").maybeSingle(),
-      supabase.from("order_lines").select("id, description, quantity, unit, width_mm, height_mm").eq("order_id", orderId).order("created_at"),
+      supabase.from("order_lines").select("id, description, quantity, unit, width_mm, height_mm, product_color").eq("order_id", orderId).order("created_at"),
       supabase.from("items").select("id, name, unit, item_type").eq("workspace_id", currentWorkspaceId).eq("is_active", true).order("name"),
       supabase.from("stock_movements").select("id, order_line_id, order_id, item_id, quantity, occurred_at, movement_type, notes")
         .eq("workspace_id", currentWorkspaceId),
@@ -120,6 +121,14 @@ export default function OrderConsumptionPage() {
     }
     setReceiptPrices(priced);
     setPaymentReceived((paymentData ?? []).length > 0);
+    const { data: priceRows, error: priceError } = await supabase.from("component_prices").select("component_type, component_key, variant, price").eq("workspace_id", currentWorkspaceId);
+    if (priceError) { setError("دریافت قیمت مشخصات اجزا انجام نشد: " + priceError.message); setLoading(false); return; }
+    const priceMap: Record<string, number> = {};
+    (priceRows ?? []).forEach(row => {
+      const key = row.component_type === "profile" ? "profile|" + row.component_key + "|" + row.variant : row.component_type + "|" + row.component_key;
+      priceMap[key] = Number(row.price);
+    });
+    setComponentPrices(priceMap);
     const savedDoorCosts: Record<string, DoorCostDetails> = {};
     ((doorCostData ?? []) as { order_line_id: string; details: Partial<DoorCostDetails> | null }[]).forEach(row => {
       const details = row.details;
@@ -129,12 +138,16 @@ export default function OrderConsumptionPage() {
         model: "لولایی",
         profiles: doorProfileNames.map(name => {
           const saved = details.profiles?.find(profile => profile.name === name);
-          return { name, quantity: saved?.quantity ?? "", unitPrice: saved?.unitPrice ?? "" };
+          const color = saved?.color ?? ((lineData ?? []).find((line: OrderLine) => line.id === row.order_line_id)?.product_color ?? "سفید");
+          return { name, quantity: saved?.quantity ?? "", unitPrice: saved?.unitPrice ?? (priceMap["profile|" + name + "|" + color] ? formatMoneyInput(String(priceMap["profile|" + name + "|" + color])) : ""), color };
         }),
         glasses: (details.glasses ?? []).map((glass, index) => ({ key: index + 1, group: glass.group ?? "", type: glass.type ?? "", area: glass.area ?? "", unitPrice: glass.unitPrice ?? "" })),
         hardwareType: details.hardwareType ?? "درب سرویس",
         hardwarePrice: details.hardwarePrice ?? "",
       };
+    });
+    ((lineData ?? []) as OrderLine[]).forEach(line => {
+      if (!savedDoorCosts[line.id] && /درب\s*UPVC|درب سرویس/i.test(line.description)) savedDoorCosts[line.id] = emptyDoorCost(line.product_color ?? "سفید", priceMap);
     });
     setDoorCosts(savedDoorCosts);
 
@@ -177,15 +190,21 @@ export default function OrderConsumptionPage() {
     return (balances.get(itemId) ?? 0) + ownUsage;
   }
 
-  function updateDoorProfile(lineId: string, index: number, field: "quantity" | "unitPrice", value: string) {
-    setDoorCosts(current => { const base = current[lineId] ?? emptyDoorCost(); return { ...current, [lineId]: { ...base, profiles: base.profiles.map((profile, i) => i === index ? { ...profile, [field]: field === "unitPrice" ? formatMoneyInput(value) : value } : profile) } }; });
+  function updateDoorProfile(lineId: string, index: number, field: "quantity", value: string) {
+    setDoorCosts(current => { const base = current[lineId] ?? emptyDoorCost(); return { ...current, [lineId]: { ...base, profiles: base.profiles.map((profile, i) => i === index ? { ...profile, quantity: value } : profile) } }; });
   }
   function addDoorGlass(lineId: string) {
     setDoorCosts(current => { const base = current[lineId] ?? emptyDoorCost(); return { ...current, [lineId]: { ...base, glasses: [...base.glasses, { key: nextKey, group: doorGlassGroups[0], type: "", area: "", unitPrice: "" }] } }; });
     setNextKey(value => value + 1);
   }
-  function updateDoorGlass(lineId: string, key: number, field: "group" | "type" | "area" | "unitPrice", value: string) {
-    setDoorCosts(current => { const base = current[lineId] ?? emptyDoorCost(); return { ...current, [lineId]: { ...base, glasses: base.glasses.map(glass => glass.key === key ? { ...glass, [field]: field === "unitPrice" ? formatMoneyInput(value) : value, ...(field === "group" ? { type: "" } : {}) } : glass) } }; });
+  function updateDoorGlass(lineId: string, key: number, field: "group" | "type" | "area", value: string) {
+    setDoorCosts(current => { const base = current[lineId] ?? emptyDoorCost(); return { ...current, [lineId]: { ...base, glasses: base.glasses.map(glass => {
+      if (glass.key !== key) return glass;
+      const next = { ...glass, [field]: value };
+      if (field === "group") { next.type = ""; next.unitPrice = ""; }
+      if (field === "type") { const price = componentPrices["glass|" + next.group + " | " + next.type] ?? 0; next.unitPrice = price > 0 ? formatMoneyInput(String(price)) : ""; }
+      return next;
+    }) } }; });
   }
   function removeDoorGlass(lineId: string, key: number) {
     setDoorCosts(current => { const base = current[lineId] ?? emptyDoorCost(); return { ...current, [lineId]: { ...base, glasses: base.glasses.filter(glass => glass.key !== key) } }; });
@@ -204,7 +223,7 @@ export default function OrderConsumptionPage() {
       if (glass.area.trim() && (!Number.isFinite(numeric(glass.area)) || numeric(glass.area) <= 0)) { setError("اندازه شیشه باید عددی بزرگ‌تر از صفر باشد."); return; }
     }
     if (details.hardwarePrice.trim() && (!Number.isFinite(numeric(details.hardwarePrice)) || numeric(details.hardwarePrice) < 0)) { setError("قیمت ست یراق معتبر نیست."); return; }
-    const cleanDetails = { model: "لولایی", profiles: details.profiles.map(p => ({ name: p.name, quantity: p.quantity.trim(), unitPrice: p.unitPrice.trim() })), glasses: details.glasses.map(g => ({ group: g.group, type: g.type, area: g.area.trim(), unitPrice: g.unitPrice.trim() })), hardwareType: details.hardwareType, hardwarePrice: details.hardwarePrice.trim() };
+    const cleanDetails = { model: "لولایی", profiles: details.profiles.map(p => ({ name: p.name, color: p.color, quantity: p.quantity.trim(), unitPrice: p.unitPrice.trim() })), glasses: details.glasses.map(g => ({ group: g.group, type: g.type, area: g.area.trim(), unitPrice: g.unitPrice.trim() })), hardwareType: details.hardwareType, hardwarePrice: details.hardwarePrice.trim() };
     const profilesTotal = details.profiles.reduce((sum, p) => sum + numeric(p.quantity || "0") * numeric(p.unitPrice || "0"), 0);
     const glassesTotal = details.glasses.reduce((sum, g) => sum + numeric(g.area || "0") * numeric(g.unitPrice || "0"), 0);
     const totalCost = profilesTotal + glassesTotal + numeric(details.hardwarePrice || "0");
@@ -358,14 +377,14 @@ export default function OrderConsumptionPage() {
             const doorTotal = profilesTotal + glassesTotal + numeric(door.hardwarePrice || "0");
             const hasSavedDoorCost = !!doorCosts[line.id];
             return <>{isUpvcDoor && <details key={line.id} className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 [&::-webkit-details-marker]:hidden"><div><div className="text-[11px] font-semibold text-slate-400">محصول {fa(index + 1)} · مدل فعلی</div><h2 className="mt-1 text-base font-black text-[#173452]">{line.description} لولایی</h2><p className="mt-1 text-xs text-slate-500">تعداد سفارش: {fa(Number(line.quantity))} {line.unit}</p></div><span className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700"><span className="text-right"><span className="block">جمع کل مواد: {fa(doorTotal)} تومان</span><span className="mt-0.5 block text-[10px] font-medium text-blue-600">محاسبه بهای مواد</span></span><span className="transition-transform group-open:rotate-180">⌄</span></span></summary>
+              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 [&::-webkit-details-marker]:hidden"><div><div className="text-[11px] font-semibold text-slate-400">محصول {fa(index + 1)} · مدل فعلی</div><h2 className="mt-1 text-base font-black text-[#173452]">{line.description} · {line.product_color ?? "رنگ نامشخص"}</h2><p className="mt-1 text-xs text-slate-500">تعداد سفارش: {fa(Number(line.quantity))} {line.unit}</p></div><span className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700"><span className="text-right"><span className="block">جمع کل مواد: {fa(doorTotal)} تومان</span><span className="mt-0.5 block text-[10px] font-medium text-blue-600">محاسبه بهای مواد</span></span><span className="transition-transform group-open:rotate-180">⌄</span></span></summary>
               <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/60 p-3"><div className="text-sm font-black text-[#173452]">۱. پروفیل</div><p className="mt-1 text-[11px] text-slate-500">مقدار مصرف بر حسب متر و قیمت هر متر را برای هر گزینه وارد کن.</p><div className="mt-3 space-y-2">
-                {door.profiles.map((profile, i) => <div key={profile.name} className="rounded-xl border border-slate-200 bg-white p-3"><div className="mb-2 text-xs font-bold text-[#173452]">{fa(i + 1)}. {profile.name}</div><div className="grid grid-cols-2 gap-2"><label className="text-[11px] font-semibold text-slate-500">مقدار مصرف (متر)<input inputMode="decimal" value={profile.quantity} onChange={e => updateDoorProfile(line.id, i, "quantity", e.target.value)} placeholder="مثلاً ۶٫۵" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" /></label><label className="text-[11px] font-semibold text-slate-500">قیمت هر متر (تومان)<input inputMode="numeric" value={profile.unitPrice} onChange={e => updateDoorProfile(line.id, i, "unitPrice", e.target.value)} placeholder="مثلاً ۲۵۰٬۰۰۰" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" /></label></div><div className="mt-2 text-left text-[11px] font-bold text-slate-600">هزینه این گزینه: {fa(numeric(profile.quantity || "0") * numeric(profile.unitPrice || "0"))} تومان</div></div>)}
+                {door.profiles.map((profile, i) => <div key={profile.name} className="rounded-xl border border-slate-200 bg-white p-3"><div className="mb-2 text-xs font-bold text-[#173452]">{fa(i + 1)}. {profile.name}</div><div className="grid grid-cols-2 gap-2"><label className="text-[11px] font-semibold text-slate-500">مقدار مصرف (متر)<input inputMode="decimal" value={profile.quantity} onChange={e => updateDoorProfile(line.id, i, "quantity", e.target.value)} placeholder="مثلاً ۶٫۵" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" /></label><label className="text-[11px] font-semibold text-slate-500">قیمت هر متر (تومان)<input readOnly value={profile.unitPrice} placeholder="قیمت در مشخصات اجزا ثبت نشده" className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm" /></label></div><div className="mt-2 text-left text-[11px] font-bold text-slate-600">هزینه این گزینه: {fa(numeric(profile.quantity || "0") * numeric(profile.unitPrice || "0"))} تومان</div></div>)}
               </div><div className="mt-3 text-left text-xs font-black text-[#173452]">جمع پروفیل: {fa(profilesTotal)} تومان</div></div>
               <div className="mt-4 rounded-xl border border-slate-200 p-3"><div className="flex items-center justify-between gap-2"><div><div className="text-sm font-black text-[#173452]">۲. شیشه</div><p className="mt-1 text-[11px] text-slate-500">برای شیشه درب و کتیبه، هرکدام یک ردیف جدا اضافه کن.</p></div><button type="button" onClick={() => addDoorGlass(line.id)} className="rounded-lg border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700">+ افزودن شیشه</button></div>
-                {door.glasses.length === 0 ? <p className="py-5 text-center text-xs text-slate-400">هنوز ردیف شیشه‌ای اضافه نشده است.</p> : <div className="mt-3 space-y-3">{door.glasses.map((glass, i) => { const options = doorGlassTypes[glass.group] ?? []; return <div key={glass.key} className="rounded-xl border border-slate-200 bg-slate-50 p-3"><div className="mb-2 flex items-center justify-between"><b className="text-xs text-[#173452]">شیشه {fa(i + 1)}</b><button type="button" onClick={() => removeDoorGlass(line.id, glass.key)} className="text-[11px] font-bold text-red-600">حذف</button></div><label className="block text-[11px] font-semibold text-slate-500">گروه شیشه<select value={glass.group} onChange={e => updateDoorGlass(line.id, glass.key, "group", e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs">{doorGlassGroups.map(group => <option key={group}>{group}</option>)}</select></label><label className="mt-2 block text-[11px] font-semibold text-slate-500">نوع شیشه<select disabled={!options.length} value={glass.type} onChange={e => updateDoorGlass(line.id, glass.key, "type", e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs disabled:bg-slate-100"><option value="">{options.length ? "انتخاب نوع شیشه" : "نوع این گروه بعداً تعریف می‌شود"}</option>{options.map(type => <option key={type}>{type}</option>)}</select></label><div className="mt-2 grid grid-cols-2 gap-2"><label className="text-[11px] font-semibold text-slate-500">اندازه (مترمربع)<input inputMode="decimal" value={glass.area} onChange={e => updateDoorGlass(line.id, glass.key, "area", e.target.value)} placeholder="مثلاً ۰٫۷۵" className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" /></label><label className="text-[11px] font-semibold text-slate-500">قیمت هر مترمربع (تومان)<input inputMode="numeric" value={glass.unitPrice} onChange={e => updateDoorGlass(line.id, glass.key, "unitPrice", e.target.value)} placeholder="مثلاً ۱٬۸۰۰٬۰۰۰" className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" /></label></div><div className="mt-2 text-left text-[11px] font-bold text-slate-600">هزینه این شیشه: {fa(numeric(glass.area || "0") * numeric(glass.unitPrice || "0"))} تومان</div></div>; })}</div>}
+                {door.glasses.length === 0 ? <p className="py-5 text-center text-xs text-slate-400">هنوز ردیف شیشه‌ای اضافه نشده است.</p> : <div className="mt-3 space-y-3">{door.glasses.map((glass, i) => { const options = doorGlassTypes[glass.group] ?? []; return <div key={glass.key} className="rounded-xl border border-slate-200 bg-slate-50 p-3"><div className="mb-2 flex items-center justify-between"><b className="text-xs text-[#173452]">شیشه {fa(i + 1)}</b><button type="button" onClick={() => removeDoorGlass(line.id, glass.key)} className="text-[11px] font-bold text-red-600">حذف</button></div><label className="block text-[11px] font-semibold text-slate-500">گروه شیشه<select value={glass.group} onChange={e => updateDoorGlass(line.id, glass.key, "group", e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs">{doorGlassGroups.map(group => <option key={group}>{group}</option>)}</select></label><label className="mt-2 block text-[11px] font-semibold text-slate-500">نوع شیشه<select disabled={!options.length} value={glass.type} onChange={e => updateDoorGlass(line.id, glass.key, "type", e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs disabled:bg-slate-100"><option value="">{options.length ? "انتخاب نوع شیشه" : "نوع این گروه بعداً تعریف می‌شود"}</option>{options.map(type => <option key={type}>{type}</option>)}</select></label><div className="mt-2 grid grid-cols-2 gap-2"><label className="text-[11px] font-semibold text-slate-500">اندازه (مترمربع)<input inputMode="decimal" value={glass.area} onChange={e => updateDoorGlass(line.id, glass.key, "area", e.target.value)} placeholder="مثلاً ۰٫۷۵" className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm" /></label><label className="text-[11px] font-semibold text-slate-500">قیمت هر مترمربع (تومان)<input readOnly value={glass.unitPrice} placeholder="قیمت در مشخصات اجزا ثبت نشده" className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm" /></label></div><div className="mt-2 text-left text-[11px] font-bold text-slate-600">هزینه این شیشه: {fa(numeric(glass.area || "0") * numeric(glass.unitPrice || "0"))} تومان</div></div>; })}</div>}
                 <div className="mt-3 text-left text-xs font-black text-[#173452]">جمع شیشه: {fa(glassesTotal)} تومان</div></div>
-              <div className="mt-4 rounded-xl border border-slate-200 p-3"><div className="text-sm font-black text-[#173452]">۳. یراق</div><p className="mt-1 text-[11px] text-slate-500">ست کامل یراق؛ قیمت یکجا و دستی ثبت می‌شود و به انبار ارتباطی ندارد.</p><label className="mt-3 block text-[11px] font-semibold text-slate-500">نوع یراق<select value={door.hardwareType} onChange={e => setDoorCosts(current => ({ ...current, [line.id]: { ...(current[line.id] ?? emptyDoorCost()), hardwareType: e.target.value } }))} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm">{doorHardwareTypes.map(type => <option key={type}>{type}</option>)}</select></label><label className="mt-2 block text-[11px] font-semibold text-slate-500">قیمت کل ست یراق (تومان)<input inputMode="numeric" value={door.hardwarePrice} onChange={e => setDoorCosts(current => ({ ...current, [line.id]: { ...(current[line.id] ?? emptyDoorCost()), hardwarePrice: formatMoneyInput(e.target.value) } }))} placeholder="مثلاً ۳٬۵۰۰٬۰۰۰" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" /></label></div>
+              <div className="mt-4 rounded-xl border border-slate-200 p-3"><div className="text-sm font-black text-[#173452]">۳. یراق</div><p className="mt-1 text-[11px] text-slate-500">ست کامل یراق؛ قیمت یکجا و دستی ثبت می‌شود و به انبار ارتباطی ندارد.</p><label className="mt-3 block text-[11px] font-semibold text-slate-500">نوع یراق<select value={door.hardwareType} onChange={e => setDoorCosts(current => ({ ...current, [line.id]: { ...(current[line.id] ?? emptyDoorCost()), hardwareType: e.target.value, hardwarePrice: componentPrices["hardware|" + e.target.value] ? formatMoneyInput(String(componentPrices["hardware|" + e.target.value])) : "" } }))} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm">{doorHardwareTypes.map(type => <option key={type}>{type}</option>)}</select></label><label className="mt-2 block text-[11px] font-semibold text-slate-500">قیمت کل ست یراق (تومان)<input readOnly value={door.hardwarePrice} placeholder="قیمت در مشخصات اجزا ثبت نشده" className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm" /></label></div>
               <div className="mt-4 rounded-xl bg-[#edf4ff] p-4"><div className="text-xs font-bold text-[#173452]">جمع بهای مواد این درب</div><div className="mt-1 text-xl font-black text-[#173452]">{fa(doorTotal)} تومان</div><p className="mt-1 text-[10px] leading-5 text-slate-500">جمع پروفیل + شیشه + یک ست کامل یراق. این ثبت فعلاً بهای مواد را نگه می‌دارد و موجودی انبار را کم نمی‌کند.</p></div>
               <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">{hasSavedDoorCost && <button type="button" disabled={!paymentReceived || savingLineId === line.id} onClick={() => deleteDoorCost(line)} className="rounded-xl border border-red-200 px-4 py-3 text-xs font-bold text-red-600 disabled:opacity-40">حذف اطلاعات</button>}<button type="button" disabled={!paymentReceived || savingLineId === line.id} onClick={() => saveDoorCost(line)} className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-40">{savingLineId === line.id ? "در حال ذخیره..." : hasSavedDoorCost ? "ذخیره ویرایش‌ها" : "ثبت بهای مواد درب"}</button></div>
             </details>}
