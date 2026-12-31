@@ -14,6 +14,7 @@ type OrderLine = {
   width: string;
   height: string;
   unitPrice: string;
+  color: string;
 };
 type Order = {
   id: string;
@@ -180,7 +181,7 @@ export default function OrdersPage() {
   const [orderDateText, setOrderDateText] = useState(jalaliInput(new Date().toISOString().slice(0, 10)));
   const [dueDateText, setDueDateText] = useState("");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<OrderLine[]>([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
+  const [lines, setLines] = useState<OrderLine[]>([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "", color: "سفید" }]);
   const [nextKey, setNextKey] = useState(2);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -266,7 +267,7 @@ export default function OrdersPage() {
   }
 
   function addLine() {
-    setLines((current) => [...current, { key: nextKey, description: "", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
+    setLines((current) => [...current, { key: nextKey, description: "", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "", color: "سفید" }]);
     setNextKey((value) => value + 1);
   }
 
@@ -278,7 +279,7 @@ export default function OrdersPage() {
     setViewingLines([]);
     setViewLoading(true);
     const { data, error: viewError } = await supabase.from("order_lines")
-      .select("description, quantity, unit, width_mm, height_mm, unit_price, line_total")
+      .select("description, quantity, unit, width_mm, height_mm, unit_price, line_total, product_color")
       .eq("order_id", order.id).order("created_at", { ascending: true });
     if (viewError) setError("نمایش جزئیات سفارش انجام نشد: " + viewError.message);
     else setViewingLines((data ?? []) as typeof viewingLines);
@@ -313,7 +314,7 @@ export default function OrdersPage() {
     if (usedMaterials?.length) { setError("برای این سفارش مصرف مواد ثبت شده است؛ برای حفظ سوابق، ویرایش اقلام سفارش مجاز نیست."); return; }
     setError(""); setMessage("");
     const { data: savedLines, error: linesError } = await supabase.from("order_lines")
-      .select("description, quantity, unit, width_mm, height_mm, unit_price")
+      .select("description, quantity, unit, width_mm, height_mm, unit_price, product_color")
       .eq("order_id", order.id).order("created_at", { ascending: true });
     if (linesError) { setError("دریافت اقلام سفارش برای ویرایش انجام نشد: " + linesError.message); return; }
     setEditingOrderId(order.id);
@@ -327,7 +328,7 @@ export default function OrdersPage() {
       key: index + 1, description: line.description, quantity: String(line.quantity), unit: line.unit,
       width: line.width_mm == null ? "" : String(line.width_mm),
       height: line.height_mm == null ? "" : String(line.height_mm),
-      unitPrice: String(line.unit_price),
+      unitPrice: String(line.unit_price), color: line.product_color ?? "سفید",
     })));
     setNextKey((savedLines?.length ?? 0) + 1);
     setShowForm(true);
@@ -409,6 +410,7 @@ export default function OrdersPage() {
         line_total: quantity * unitPrice,
         width_mm: line.width ? Math.round(numberValue(line.width)) : null,
         height_mm: line.height ? Math.round(numberValue(line.height)) : null,
+        product_color: /(?:درب|پنجره)\s*UPVC/i.test(line.description) ? line.color : null,
       };
     });
     const subtotal = preparedLines.reduce((sum, line) => sum + line.line_total, 0);
@@ -465,7 +467,7 @@ export default function OrdersPage() {
     setDueDate("");
     setDueDateText("");
     setNotes("");
-    setLines([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "" }]);
+    setLines([{ key: 1, description: "پنجره UPVC", quantity: "1", unit: "عدد", width: "", height: "", unitPrice: "", color: "سفید" }]);
     setNextKey(2);
     setShowForm(false);
     setMessage(editingOrderId ? "تغییرات سفارش ذخیره شد." : "سفارش " + orderNumber + " با موفقیت ثبت شد.");
@@ -536,6 +538,13 @@ export default function OrdersPage() {
                             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 rounded-lg bg-blue-50 px-2 py-1 text-sm text-blue-700">⌄</span>
                           </div>
                         </label>
+                        {/(?:درب|پنجره)\s*UPVC/i.test(line.description) && <label className="text-xs font-semibold text-slate-600">
+                          رنگ محصول
+                          <select value={line.color} onChange={(event) => updateLine(line.key, "color", event.target.value)}
+                            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
+                            <option value="سفید">سفید</option><option value="مشکی">مشکی</option><option value="لمینت">لمینت</option>
+                          </select>
+                        </label>}
                         <label className="text-xs font-semibold text-slate-600">
                           تعداد
                           <input inputMode="decimal" value={line.quantity} onChange={(event) => updateLine(line.key, "quantity", event.target.value)}
@@ -618,7 +627,7 @@ export default function OrdersPage() {
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[560px] border-collapse text-right text-xs">
                       <thead><tr className="bg-[#173452] text-white"><th className="border border-slate-300 px-2 py-3">ردیف</th><th className="border border-slate-300 px-2 py-3">شرح کالا / خدمت</th><th className="border border-slate-300 px-2 py-3">تعداد</th><th className="border border-slate-300 px-2 py-3">ابعاد (میلی‌متر)</th><th className="border border-slate-300 px-2 py-3">قیمت واحد (تومان)</th><th className="border border-slate-300 px-2 py-3">جمع (تومان)</th></tr></thead>
-                      <tbody>{viewingLines.map((line,index) => <tr key={index}><td className="border border-slate-200 px-2 py-3 text-center">{(index+1).toLocaleString("fa-IR")}</td><td className="border border-slate-200 px-2 py-3 font-bold">{line.description}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap">{money(Number(line.quantity))} {line.unit}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap">{line.width_mm || line.height_mm ? (line.width_mm ? line.width_mm+" × " : "")+(line.height_mm || "") : "—"}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap">{money(Number(line.unit_price))}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap font-bold">{money(Number(line.line_total ?? Number(line.quantity)*Number(line.unit_price)))}</td></tr>)}</tbody>
+                      <tbody>{viewingLines.map((line,index) => <tr key={index}><td className="border border-slate-200 px-2 py-3 text-center">{(index+1).toLocaleString("fa-IR")}</td><td className="border border-slate-200 px-2 py-3 font-bold">{line.description}{line.product_color ? " · " + line.product_color : ""}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap">{money(Number(line.quantity))} {line.unit}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap">{line.width_mm || line.height_mm ? (line.width_mm ? line.width_mm+" × " : "")+(line.height_mm || "") : "—"}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap">{money(Number(line.unit_price))}</td><td className="border border-slate-200 px-2 py-3 whitespace-nowrap font-bold">{money(Number(line.line_total ?? Number(line.quantity)*Number(line.unit_price)))}</td></tr>)}</tbody>
                       {viewingLines.length === 0 && <tbody><tr><td colSpan={6} className="border border-slate-200 px-3 py-8 text-center text-slate-400">برای این سفارش قلمی ثبت نشده است.</td></tr></tbody>}
                     </table>
                   </div>
