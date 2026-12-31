@@ -390,7 +390,7 @@ export default function OrderConsumptionPage() {
             </details>}
             {!isUpvcDoor && <details key={line.id} className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 [&::-webkit-details-marker]:hidden">
-                <div><div className="text-[11px] font-semibold text-slate-400">محصول {fa(index + 1)}</div><h2 className="mt-1 text-base font-black text-[#173452]">{line.description}</h2>
+                <div><div className="text-[11px] font-semibold text-slate-400">محصول {fa(index + 1)}</div><h2 className="mt-1 text-base font-black text-[#173452]">{line.description}{line.product_color ? " · " + line.product_color : ""}</h2>
                   <p className="mt-1 text-xs text-slate-500">تعداد سفارش: {fa(Number(line.quantity))} {line.unit}{line.width_mm || line.height_mm ? " · ابعاد: " + (line.width_mm ?? "—") + " × " + (line.height_mm ?? "—") + " میلی‌متر" : ""}</p>
                   <p className={hasSavedUsage ? "mt-2 text-xs font-bold text-emerald-700" : "mt-2 text-xs text-slate-400"}>{hasSavedUsage ? "مصرف مواد این محصول ثبت شده است؛ مقادیر زیر قابل مشاهده و ویرایش‌اند." : "هنوز مصرفی برای این محصول ثبت نشده است."}</p>
                 </div>
