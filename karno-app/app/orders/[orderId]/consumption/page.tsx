@@ -8,7 +8,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 type Order = { id: string; order_number: string; order_date: string; contact_id: string | null; customer_name: string };
 type OrderLine = { id: string; description: string; quantity: number; unit: string; width_mm: number | null; height_mm: number | null };
 type Item = { id: string; name: string; unit: string; item_type: string };
-type Movement = { id: string; order_line_id: string | null; item_id: string; quantity: number; movement_type: "receipt" | "consumption" | "adjustment" | "return" | "waste"; notes: string | null };
+type Movement = { id: string; order_line_id: string | null; order_id: string | null; item_id: string; quantity: number; occurred_at: string; movement_type: "receipt" | "consumption" | "adjustment" | "return" | "waste"; notes: string | null };
+type ReceiptPrice = { item_id: string; occurred_at: string; quantity: number; unitCost: number };
 type MaterialRow = { key: number; itemId: string; consumed: string; waste: string; notes: string };
 type DoorProfile = { name: string; quantity: string; unitPrice: string };
 type DoorGlass = { key: number; group: string; type: string; area: string; unitPrice: string };
@@ -50,6 +51,7 @@ export default function OrderConsumptionPage() {
   const [lines, setLines] = useState<OrderLine[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
+  const [receiptPrices, setReceiptPrices] = useState<ReceiptPrice[]>([]);
   const [materials, setMaterials] = useState<Record<string, MaterialRow[]>>({});
   const [doorCosts, setDoorCosts] = useState<Record<string, DoorCostDetails>>({});
   const [expandedMaterials, setExpandedMaterials] = useState<Record<string, number[]>>({});
@@ -80,7 +82,7 @@ export default function OrderConsumptionPage() {
         .eq("workspace_id", currentWorkspaceId).eq("order_type", "sale").maybeSingle(),
       supabase.from("order_lines").select("id, description, quantity, unit, width_mm, height_mm").eq("order_id", orderId).order("created_at"),
       supabase.from("items").select("id, name, unit, item_type").eq("workspace_id", currentWorkspaceId).eq("is_active", true).order("name"),
-      supabase.from("stock_movements").select("id, order_line_id, item_id, quantity, movement_type, notes")
+      supabase.from("stock_movements").select("id, order_line_id, order_id, item_id, quantity, occurred_at, movement_type, notes")
         .eq("workspace_id", currentWorkspaceId),
       supabase.from("payments").select("id").eq("workspace_id", currentWorkspaceId).eq("order_id", orderId)
         .eq("direction", "received").limit(1),
@@ -99,6 +101,24 @@ export default function OrderConsumptionPage() {
     setItems((itemData ?? []) as Item[]);
     const movementRows = (movementData ?? []) as Movement[];
     setMovements(movementRows);
+    const { data: purchaseOrders } = await supabase.from("orders").select("id").eq("workspace_id", currentWorkspaceId).eq("order_type", "purchase").neq("status", "cancelled");
+    const purchaseIds = (purchaseOrders ?? []).map(row => row.id);
+    let priced: ReceiptPrice[] = [];
+    if (purchaseIds.length) {
+      const { data: purchaseLines } = await supabase.from("order_lines").select("order_id, item_id, quantity, unit_price").in("order_id", purchaseIds).not("item_id", "is", null);
+      const purchaseLineGroups = new Map<string, { quantity: number; unit_price: number }[]>();
+      (purchaseLines ?? []).forEach(row => {
+        const key = row.order_id + ":" + row.item_id;
+        purchaseLineGroups.set(key, [...(purchaseLineGroups.get(key) ?? []), { quantity: Number(row.quantity), unit_price: Number(row.unit_price) }]);
+      });
+      priced = movementRows.filter(row => row.movement_type === "receipt" && row.order_id && purchaseIds.includes(row.order_id)).map(row => {
+        const matched = purchaseLineGroups.get(row.order_id + ":" + row.item_id) ?? [];
+        const qty = matched.reduce((sum, line) => sum + line.quantity, 0);
+        const value = matched.reduce((sum, line) => sum + line.quantity * line.unit_price, 0);
+        return { item_id: row.item_id, occurred_at: row.occurred_at, quantity: Number(row.quantity), unitCost: qty > 0 ? value / qty : 0 };
+      }).filter(row => row.unitCost > 0);
+    }
+    setReceiptPrices(priced);
     setPaymentReceived((paymentData ?? []).length > 0);
     const savedDoorCosts: Record<string, DoorCostDetails> = {};
     ((doorCostData ?? []) as { order_line_id: string; details: Partial<DoorCostDetails> | null }[]).forEach(row => {
@@ -322,6 +342,15 @@ export default function OrderConsumptionPage() {
             const rows = materials[line.id] ?? [];
             const hasSavedUsage = movements.some(row => row.order_line_id === line.id &&
               (row.movement_type === "consumption" || row.movement_type === "waste"));
+            const regularMaterialTotal = rows.reduce((total, row) => {
+              if (!row.itemId) return total;
+              const usage = numeric(row.consumed || "0") + numeric(row.waste || "0");
+              if (usage <= 0) return total;
+              const itemReceipts = receiptPrices.filter(receipt => receipt.item_id === row.itemId);
+              const qty = itemReceipts.reduce((sum, receipt) => sum + receipt.quantity, 0);
+              const value = itemReceipts.reduce((sum, receipt) => sum + receipt.quantity * receipt.unitCost, 0);
+              return total + (qty > 0 ? usage * value / qty : 0);
+            }, 0);
             const isUpvcDoor = /درب\s*UPVC|درب سرویس/i.test(line.description);
             const door = doorCosts[line.id] ?? emptyDoorCost();
             const profilesTotal = door.profiles.reduce((sum, p) => sum + numeric(p.quantity || "0") * numeric(p.unitPrice || "0"), 0);
@@ -329,7 +358,7 @@ export default function OrderConsumptionPage() {
             const doorTotal = profilesTotal + glassesTotal + numeric(door.hardwarePrice || "0");
             const hasSavedDoorCost = !!doorCosts[line.id];
             return <>{isUpvcDoor && <details key={line.id} className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 [&::-webkit-details-marker]:hidden"><div><div className="text-[11px] font-semibold text-slate-400">محصول {fa(index + 1)} · مدل فعلی</div><h2 className="mt-1 text-base font-black text-[#173452]">{line.description} لولایی</h2><p className="mt-1 text-xs text-slate-500">تعداد سفارش: {fa(Number(line.quantity))} {line.unit}</p></div><span className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700"><span>محاسبه بهای مواد</span><span className="transition-transform group-open:rotate-180">⌄</span></span></summary>
+              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 [&::-webkit-details-marker]:hidden"><div><div className="text-[11px] font-semibold text-slate-400">محصول {fa(index + 1)} · مدل فعلی</div><h2 className="mt-1 text-base font-black text-[#173452]">{line.description} لولایی</h2><p className="mt-1 text-xs text-slate-500">تعداد سفارش: {fa(Number(line.quantity))} {line.unit}</p></div><span className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700"><span className="text-right"><span className="block">جمع کل مواد: {fa(doorTotal)} تومان</span><span className="mt-0.5 block text-[10px] font-medium text-blue-600">محاسبه بهای مواد</span></span><span className="transition-transform group-open:rotate-180">⌄</span></span></summary>
               <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/60 p-3"><div className="text-sm font-black text-[#173452]">۱. پروفیل</div><p className="mt-1 text-[11px] text-slate-500">مقدار مصرف بر حسب متر و قیمت هر متر را برای هر گزینه وارد کن.</p><div className="mt-3 space-y-2">
                 {door.profiles.map((profile, i) => <div key={profile.name} className="rounded-xl border border-slate-200 bg-white p-3"><div className="mb-2 text-xs font-bold text-[#173452]">{fa(i + 1)}. {profile.name}</div><div className="grid grid-cols-2 gap-2"><label className="text-[11px] font-semibold text-slate-500">مقدار مصرف (متر)<input inputMode="decimal" value={profile.quantity} onChange={e => updateDoorProfile(line.id, i, "quantity", e.target.value)} placeholder="مثلاً ۶٫۵" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" /></label><label className="text-[11px] font-semibold text-slate-500">قیمت هر متر (تومان)<input inputMode="numeric" value={profile.unitPrice} onChange={e => updateDoorProfile(line.id, i, "unitPrice", e.target.value)} placeholder="مثلاً ۲۵۰٬۰۰۰" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" /></label></div><div className="mt-2 text-left text-[11px] font-bold text-slate-600">هزینه این گزینه: {fa(numeric(profile.quantity || "0") * numeric(profile.unitPrice || "0"))} تومان</div></div>)}
               </div><div className="mt-3 text-left text-xs font-black text-[#173452]">جمع پروفیل: {fa(profilesTotal)} تومان</div></div>
@@ -346,7 +375,7 @@ export default function OrderConsumptionPage() {
                   <p className="mt-1 text-xs text-slate-500">تعداد سفارش: {fa(Number(line.quantity))} {line.unit}{line.width_mm || line.height_mm ? " · ابعاد: " + (line.width_mm ?? "—") + " × " + (line.height_mm ?? "—") + " میلی‌متر" : ""}</p>
                   <p className={hasSavedUsage ? "mt-2 text-xs font-bold text-emerald-700" : "mt-2 text-xs text-slate-400"}>{hasSavedUsage ? "مصرف مواد این محصول ثبت شده است؛ مقادیر زیر قابل مشاهده و ویرایش‌اند." : "هنوز مصرفی برای این محصول ثبت نشده است."}</p>
                 </div>
-                <span className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700"><span>ثبت مواد و ضایعات</span><span className="transition-transform group-open:rotate-180">⌄</span></span>
+                <span className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700"><span className="text-right"><span className="block">جمع کل مواد: {fa(regularMaterialTotal)} تومان</span><span className="mt-0.5 block text-[10px] font-medium text-blue-600">ثبت مواد و ضایعات</span></span><span className="transition-transform group-open:rotate-180">⌄</span></span>
               </summary>
               <div className="mt-3 flex justify-end"><button type="button" disabled={!paymentReceived} onClick={() => addMaterial(line.id)} className="rounded-xl border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 disabled:opacity-40">+ افزودن ماده</button></div>
 
