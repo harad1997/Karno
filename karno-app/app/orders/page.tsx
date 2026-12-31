@@ -188,7 +188,7 @@ export default function OrdersPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
-  const [viewingLines, setViewingLines] = useState<Array<{description:string;quantity:number;unit:string;width_mm:number|null;height_mm:number|null;unit_price:number;line_total:number}>>([]);
+  const [viewingLines, setViewingLines] = useState<Array<{description:string;quantity:number;unit:string;width_mm:number|null;height_mm:number|null;unit_price:number;line_total:number;product_color:string|null}>>([]);
   const [viewLoading, setViewLoading] = useState(false);
   const invoiceRef = useRef<HTMLDivElement>(null);
   const [imageSaving, setImageSaving] = useState(false);
