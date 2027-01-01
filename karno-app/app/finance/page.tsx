@@ -14,7 +14,15 @@ type Payment = {
 };
 const banks = ["بانک ملی", "بانک سپه", "بانک ملت", "بانک تجارت", "بانک صادرات", "بانک رفاه", "بانک کشاورزی", "بانک مسکن", "پست بانک", "بانک پارسیان", "بانک پاسارگاد", "بانک سامان", "بانک اقتصاد نوین", "بانک شهر", "بانک دی", "بانک گردشگری", "بانک ایران زمین", "بانک کارآفرین", "بانک سینا", "بانک سرمایه", "بانک خاورمیانه", "بانک قرض‌الحسنه مهر ایران", "بانک قرض‌الحسنه رسالت"];
 const methods = [{ value: "cash", label: "نقدی" }, { value: "bank_transfer", label: "واریز بانکی" }, { value: "card", label: "کارت‌خوان" }, { value: "cheque", label: "چک" }, { value: "other", label: "سایر" }];
-const parseNumber = (value: string) => Number(value.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[٬,]/g, "").trim());
+const normalizeDigits = (value: string) => value.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+const formatMoneyInput = (value: string) => {
+  const digits = normalizeDigits(value).replace(/[^0-9]/g, "");
+  return digits ? Number(digits).toLocaleString("en-US") : "";
+};
+const parseNumber = (value: string) => {
+  const digits = normalizeDigits(value).replace(/[^0-9]/g, "");
+  return digits ? Number(digits) : 0;
+};
 const money = (value: number) => new Intl.NumberFormat("fa-IR").format(Math.round(value || 0));
 const jalaliParts = (date: Date) => {
   const parts = new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }).formatToParts(date);
@@ -99,6 +107,7 @@ export default function FinancePage() {
   const [tracking, setTracking] = useState("");
   const [sayad, setSayad] = useState("");
   const [notes, setNotes] = useState("");
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
 
   const loadData = useCallback(async () => {
     setLoading(true); setError("");
@@ -138,10 +147,10 @@ export default function FinancePage() {
   });
 
   function resetForm() {
-    setEditing(null); setDirection("received"); setContactId(""); setOrderId(""); setAmount(""); setMethod("bank_transfer"); setPaidAt(new Date().toISOString().slice(0,10)); setBank(""); setTracking(""); setSayad(""); setNotes("");
+    setEditing(null); setDirection("received"); setContactId(""); setOrderId(""); setAmount(""); setMethod("bank_transfer"); setPaidAt(new Date().toISOString().slice(0,10)); setBank(""); setTracking(""); setSayad(""); setNotes(""); setReceiptFiles([]);
   }
   function startEdit(payment: Payment) {
-    setEditing(payment); setDirection(payment.direction); setContactId(payment.contact_id ?? ""); setOrderId(payment.order_id ?? ""); setAmount(String(payment.amount)); setMethod(payment.payment_method); setPaidAt(payment.paid_at.slice(0,10)); setBank(payment.bank_name ?? ""); setTracking(payment.tracking_number ?? ""); setSayad(payment.cheque_sayad_number ?? ""); setNotes(payment.notes ?? ""); setShowForm(true); setViewing(null); setError(""); setMessage("");
+    setEditing(payment); setDirection(payment.direction); setContactId(payment.contact_id ?? ""); setOrderId(payment.order_id ?? ""); setAmount(formatMoneyInput(String(payment.amount))); setMethod(payment.payment_method); setPaidAt(payment.paid_at.slice(0,10)); setBank(payment.bank_name ?? ""); setTracking(payment.tracking_number ?? ""); setSayad(payment.cheque_sayad_number ?? ""); setNotes(payment.notes ?? ""); setShowForm(true); setViewing(null); setError(""); setMessage("");
   }
   async function savePayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setMessage("");
@@ -153,9 +162,41 @@ export default function FinancePage() {
     const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
     const payload = { workspace_id: workspaceId, contact_id: contactId, order_id: orderId || null, direction, amount: value, payment_method: method, paid_at: new Date(paidAt + "T12:00:00").toISOString(), bank_name: bank || null, tracking_number: tracking.trim() || null, cheque_sayad_number: method === "cheque" ? sayad.trim() : null, notes: notes.trim() || null };
     setSaving(true);
-    const result = editing ? await supabase.from("payments").update(payload).eq("id", editing.id).eq("workspace_id", workspaceId) : await supabase.from("payments").insert(payload);
-    if (result.error) { setError("ثبت اطلاعات مالی انجام نشد: " + result.error.message); setSaving(false); return; }
-    setMessage(editing ? "تراکنش مالی ویرایش شد." : "تراکنش مالی ثبت شد."); setShowForm(false); resetForm(); await loadData(); setSaving(false);
+    let paymentId = editing?.id ?? "";
+    if (editing) {
+      const result = await supabase.from("payments").update(payload).eq("id", editing.id).eq("workspace_id", workspaceId);
+      if (result.error) { setError("ثبت اطلاعات مالی انجام نشد: " + result.error.message); setSaving(false); return; }
+    } else {
+      const result = await supabase.from("payments").insert(payload).select("id").single();
+      if (result.error || !result.data?.id) { setError("ثبت اطلاعات مالی انجام نشد: " + (result.error?.message ?? "شناسه تراکنش دریافت نشد.")); setSaving(false); return; }
+      paymentId = result.data.id;
+    }
+    let receiptError = "";
+    if (!editing && receiptFiles.length) {
+      const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+      const invalid = receiptFiles.find(file => !allowedTypes.includes(file.type) || file.size > 20 * 1024 * 1024);
+      if (invalid) {
+        receiptError = "تراکنش ثبت شد، اما فایل رسید نامعتبر بود. فقط JPG، PNG، WEBP و PDF تا ۲۰ مگابایت قابل بارگذاری است.";
+      } else {
+        for (const file of receiptFiles) {
+          const ext = (file.name.split(".").pop() || "file").toLowerCase().replace(/[^a-z0-9]/g, "") || "file";
+          const key = workspaceId + "/payment-" + paymentId + "/" + crypto.randomUUID() + "." + ext;
+          const { error: uploadError } = await supabase.storage.from("karno-attachments").upload(key, file, { contentType: file.type, upsert: false });
+          if (uploadError) { receiptError = "تراکنش ثبت شد، اما بارگذاری رسید انجام نشد: " + uploadError.message; break; }
+          const { error: insertError } = await supabase.from("attachments").insert({
+            workspace_id: workspaceId, payment_id: paymentId, file_name: file.name,
+            storage_key: key, content_type: file.type, file_size_bytes: file.size, document_type: "رسید پرداخت",
+          });
+          if (insertError) {
+            await supabase.storage.from("karno-attachments").remove([key]);
+            receiptError = "تراکنش ثبت شد، اما ثبت مشخصات رسید انجام نشد: " + insertError.message;
+            break;
+          }
+        }
+      }
+    }
+    setMessage(receiptError || (editing ? "تراکنش مالی ویرایش شد." : "تراکنش مالی و رسیدهای آن ثبت شد."));
+    setShowForm(false); resetForm(); await loadData(); setSaving(false);
   }
   async function openPayment(payment: Payment) {
     setViewing(payment);
@@ -266,14 +307,30 @@ export default function FinancePage() {
         <form onSubmit={savePayment} className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-xs font-semibold text-slate-600">نوع تراکنش<select value={direction} onChange={e => { setDirection(e.target.value as "received" | "paid"); setContactId(""); setOrderId(""); }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="received">دریافت از مشتری</option><option value="paid">پرداخت به فروشنده</option></select></label>
           <label className="text-xs font-semibold text-slate-600">{direction === "received" ? "مشتری" : "فروشنده"}<select required value={contactId} onChange={e => { setContactId(e.target.value); setOrderId(""); }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">انتخاب {direction === "received" ? "مشتری" : "فروشنده"}</option>{eligibleContacts.map(c => <option key={c.id} value={c.id}>{c.name}{c.phone ? " - " + c.phone : ""}</option>)}</select></label>
+          {contactId && (() => {
+            const selected = contactMap.get(contactId);
+            const balance = direction === "received"
+              ? orders.filter(o => o.order_type === "sale" && o.contact_id === contactId).reduce((sum, o) => sum + Number(o.total), 0) - payments.filter(p => p.direction === "received" && p.contact_id === contactId).reduce((sum, p) => sum + Number(p.amount), 0)
+              : orders.filter(o => o.order_type === "purchase" && o.contact_id === contactId).reduce((sum, o) => sum + Number(o.total), 0) - payments.filter(p => p.direction === "paid" && p.contact_id === contactId).reduce((sum, p) => sum + Number(p.amount), 0);
+            return <div className="sm:col-span-2 -mt-1 rounded-xl border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs">
+              <span className="text-slate-600">مانده حساب {selected?.name}: </span>
+              <b className={balance > 0 ? "text-amber-700" : balance < 0 ? "text-emerald-700" : "text-slate-700"}>{money(Math.abs(balance))} تومان</b>
+              <span className="mr-2 text-slate-500">{balance > 0 ? (direction === "received" ? "بدهکار است" : "بدهی ما") : balance < 0 ? (direction === "received" ? "بستانکار است" : "بستانکاری ما") : "تسویه"}</span>
+            </div>;
+          })()}
           <label className="text-xs font-semibold text-slate-600">ارتباط با سفارش (اختیاری)<select value={orderId} onChange={e => setOrderId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">بدون اتصال به سفارش</option>{eligibleOrders.map(o => <option key={o.id} value={o.id}>{o.order_number} · {money(Number(o.total))} تومان</option>)}</select></label>
-          <label className="text-xs font-semibold text-slate-600">مبلغ (تومان)<input required inputMode="decimal" value={amount} onChange={e => setAmount(formatMoneyInput(e.target.value))} placeholder="مثلاً ۱۵۰۰۰۰۰۰" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+          <label className="text-xs font-semibold text-slate-600">مبلغ (تومان)<input required type="text" inputMode="numeric" dir="ltr" autoComplete="off" value={amount} onChange={e => setAmount(formatMoneyInput(e.target.value))} placeholder="مثلاً 15,000,000" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-left text-sm" /></label>
           <label className="text-xs font-semibold text-slate-600">روش پرداخت<select value={method} onChange={e => setMethod(e.target.value as Payment["payment_method"])} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">{methods.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select></label>
           <label className="text-xs font-semibold text-slate-600">تاریخ تراکنش<JalaliDatePicker value={paidAt} onChange={setPaidAt}/></label>
           {(method === "bank_transfer" || method === "card" || method === "cheque") && <label className="text-xs font-semibold text-slate-600">بانک<select value={bank} onChange={e => setBank(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">انتخاب بانک (اختیاری)</option>{banks.map(b => <option key={b}>{b}</option>)}</select></label>}
           {(method === "bank_transfer" || method === "card") && <label className="text-xs font-semibold text-slate-600">شماره پیگیری / مرجع<input value={tracking} onChange={e => setTracking(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>}
           {method === "cheque" && <label className="text-xs font-semibold text-slate-600">شماره صیاد چک<input required value={sayad} onChange={e => setSayad(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>}
           <label className="text-xs font-semibold text-slate-600 sm:col-span-2">توضیحات (اختیاری)<textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm" /></label>
+          {!editing && <label className="text-xs font-semibold text-slate-600 sm:col-span-2">بارگذاری رسید پرداخت / دریافت
+            <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setReceiptFiles(Array.from(e.target.files ?? []))} className="mt-2 block w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs" />
+            <span className="mt-1 block text-[10px] font-normal text-slate-400">امکان انتخاب چند فایل؛ JPG، PNG، WEBP یا PDF تا ۲۰ مگابایت برای هر فایل.</span>
+            {receiptFiles.length > 0 && <span className="mt-2 block text-[11px] text-blue-700">{receiptFiles.length.toLocaleString("fa-IR")} فایل انتخاب شده: {receiptFiles.map(file => file.name).join("، ")}</span>}
+          </label>}
           <div className="flex flex-wrap gap-2 sm:col-span-2"><button disabled={saving} type="submit" className="rounded-xl bg-[#2871ca] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving ? "در حال ذخیره..." : "ذخیره تراکنش"}</button><button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-600">انصراف</button></div>
         </form>
       </section>}
