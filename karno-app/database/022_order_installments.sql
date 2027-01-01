@@ -20,6 +20,8 @@ create index if not exists idx_order_installments_workspace_due
   on public.order_installments(workspace_id, due_date) where status = 'scheduled';
 create index if not exists idx_order_installments_order
   on public.order_installments(order_id);
+create index if not exists idx_order_installments_contact on public.order_installments(contact_id);
+create index if not exists idx_payments_installment_id on public.payments(installment_id);
 
 alter table public.order_installments enable row level security;
 drop policy if exists "Workspace members manage order installments" on public.order_installments;
@@ -39,6 +41,7 @@ create table if not exists public.installment_push_delivery_log (
   sent_at timestamptz not null default now(),
   unique (installment_id, subscription_id, reminder_type, reminder_date)
 );
+create index if not exists idx_installment_push_delivery_log_subscription on public.installment_push_delivery_log(subscription_id);
 alter table public.installment_push_delivery_log enable row level security;
 revoke all on public.installment_push_delivery_log from anon, authenticated;
 grant select, insert, update, delete on public.installment_push_delivery_log to service_role;
