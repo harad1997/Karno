@@ -431,3 +431,83 @@ html[data-karno-theme="turquoise"] .karno-home-heading button {
   color: #ffffff !important;
   border: 1px solid #145b60 !important;
 }
+
+
+/* Home dashboard: theme all page surfaces, typography, rows and status chips together. */
+html[data-karno-theme="light"] .karno-home-page { background:#f3f5f9 !important; color:#26364b !important; }
+html[data-karno-theme="light"] .karno-home-page .karno-home-card,
+html[data-karno-theme="light"] .karno-home-page .karno-home-stat,
+html[data-karno-theme="light"] .karno-home-page .karno-home-heading {
+  background:#fff !important; color:#26364b !important; border-color:#dce4ee !important;
+}
+html[data-karno-theme="light"] .karno-home-page .karno-home-inset { background:#f6f8fc !important; }
+html[data-karno-theme="light"] .karno-home-page .karno-home-order-list > div { border-color:#e8edf4 !important; }
+
+html[data-karno-theme="dark"] .karno-home-page { background:#101b2a !important; color:#edf3fb !important; }
+html[data-karno-theme="dark"] .karno-home-page .karno-home-card,
+html[data-karno-theme="dark"] .karno-home-page .karno-home-stat,
+html[data-karno-theme="dark"] .karno-home-page .karno-home-heading {
+  background:#1d2d41 !important; color:#edf3fb !important; border:1px solid #465a72 !important;
+}
+html[data-karno-theme="dark"] .karno-home-page h1,
+html[data-karno-theme="dark"] .karno-home-page h2,
+html[data-karno-theme="dark"] .karno-home-page strong,
+html[data-karno-theme="dark"] .karno-home-page .font-bold { color:#f1f5fb !important; }
+html[data-karno-theme="dark"] .karno-home-page p,
+html[data-karno-theme="dark"] .karno-home-page [class*="text-slate-"],
+html[data-karno-theme="dark"] .karno-home-page footer { color:#b9c8d9 !important; }
+html[data-karno-theme="dark"] .karno-home-page .karno-home-inset { background:#263a51 !important; border:1px solid #465a72 !important; }
+html[data-karno-theme="dark"] .karno-home-page .karno-home-order-list > div,
+html[data-karno-theme="dark"] .karno-home-page .karno-home-table-head { border-color:#465a72 !important; }
+html[data-karno-theme="dark"] .karno-home-page .karno-home-stat strong { color:#9bc8ff !important; }
+html[data-karno-theme="dark"] .karno-home-page .karno-home-status-amber { background:#49391f !important; color:#ffdc91 !important; }
+html[data-karno-theme="dark"] .karno-home-page .karno-home-status-blue { background:#203e5d !important; color:#a9d2ff !important; }
+html[data-karno-theme="dark"] .karno-home-page .karno-home-status-green { background:#193f38 !important; color:#8ce5c2 !important; }
+html[data-karno-theme="dark"] .karno-home-page button { color:#fff !important; }
+
+html[data-karno-theme="cream"] .karno-home-page { background:#f4eddf !important; color:#514332 !important; }
+html[data-karno-theme="cream"] .karno-home-page .karno-home-card,
+html[data-karno-theme="cream"] .karno-home-page .karno-home-stat,
+html[data-karno-theme="cream"] .karno-home-page .karno-home-heading {
+  background:#fffaf0 !important; color:#514332 !important; border:1px solid #d3c3a8 !important;
+}
+html[data-karno-theme="cream"] .karno-home-page h1,
+html[data-karno-theme="cream"] .karno-home-page h2,
+html[data-karno-theme="cream"] .karno-home-page strong { color:#403526 !important; }
+html[data-karno-theme="cream"] .karno-home-page p,
+html[data-karno-theme="cream"] .karno-home-page [class*="text-slate-"],
+html[data-karno-theme="cream"] .karno-home-page footer { color:#74634e !important; }
+html[data-karno-theme="cream"] .karno-home-page .karno-home-inset { background:#f5eddf !important; border:1px solid #dfd0b6 !important; }
+html[data-karno-theme="cream"] .karno-home-page .karno-home-order-list > div,
+html[data-karno-theme="cream"] .karno-home-page .karno-home-table-head { border-color:#d3c3a8 !important; }
+html[data-karno-theme="cream"] .karno-home-page .karno-home-status-amber { background:#f7e8c7 !important; color:#805313 !important; }
+html[data-karno-theme="cream"] .karno-home-page .karno-home-status-blue { background:#e2edf8 !important; color:#245b91 !important; }
+html[data-karno-theme="cream"] .karno-home-page .karno-home-status-green { background:#e0f0e5 !important; color:#176b50 !important; }
+
+html[data-karno-theme="turquoise"] .karno-home-page { background:#e6f5f2 !important; color:#174b4b !important; }
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-card,
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-stat,
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-heading {
+  background:#f3fffd !important; color:#174b4b !important; border:1px solid #a8d4cd !important;
+}
+html[data-karno-theme="turquoise"] .karno-home-page h1,
+html[data-karno-theme="turquoise"] .karno-home-page h2,
+html[data-karno-theme="turquoise"] .karno-home-page strong { color:#123f3f !important; }
+html[data-karno-theme="turquoise"] .karno-home-page p,
+html[data-karno-theme="turquoise"] .karno-home-page [class*="text-slate-"],
+html[data-karno-theme="turquoise"] .karno-home-page footer { color:#456b6b !important; }
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-inset { background:#e5f6f2 !important; border:1px solid #b9dfd8 !important; }
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-order-list > div,
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-table-head { border-color:#a8d4cd !important; }
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-status-amber { background:#f8edcf !important; color:#805313 !important; }
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-status-blue { background:#dceff6 !important; color:#155b88 !important; }
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-status-green { background:#d9f0e8 !important; color:#12664e !important; }
+
+html[data-karno-theme="dark"] .karno-home-page .karno-home-order-row:hover { background:#2b4058 !important; }
+html[data-karno-theme="cream"] .karno-home-page .karno-home-order-row:hover { background:#f2e7d4 !important; }
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-order-row:hover { background:#d9efea !important; }
+html[data-karno-theme="dark"] .karno-home-page .karno-home-heading button,
+html[data-karno-theme="cream"] .karno-home-page .karno-home-heading button,
+html[data-karno-theme="turquoise"] .karno-home-page .karno-home-heading button {
+  background:#2871ca !important; color:#fff !important; border:1px solid #5796df !important;
+}
