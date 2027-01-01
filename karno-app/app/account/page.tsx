@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getActiveWorkspaceMembership } from "@/lib/workspace-context";
 
 const VAPID_PUBLIC_KEY = "BHbLX9HHK6Qt5XM-90rUd-SRb4RC8yRxnKFVOu9LSfg_Slhzr4ct6j6rnhpR-akh1kcrGfFXI02NjK6mPJd2KJs";
 
