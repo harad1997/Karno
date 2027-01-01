@@ -103,6 +103,10 @@ export default function FinancePage() {
   const [showInstallmentForm, setShowInstallmentForm] = useState(false);
   const [showAllInstallments, setShowAllInstallments] = useState(false);
   const [selectedInstallmentId, setSelectedInstallmentId] = useState<string | null>(null);
+  const [editingInstallmentId, setEditingInstallmentId] = useState<string | null>(null);
+  const [editInstallmentAmount, setEditInstallmentAmount] = useState("");
+  const [editInstallmentDueDate, setEditInstallmentDueDate] = useState("");
+  const [editInstallmentNotes, setEditInstallmentNotes] = useState("");
   const [installmentOrderId, setInstallmentOrderId] = useState("");
   const [installmentAmount, setInstallmentAmount] = useState("");
   const [installmentDueDate, setInstallmentDueDate] = useState("");
@@ -271,6 +275,36 @@ export default function FinancePage() {
     const { error: insertError } = await supabase.from("order_installments").insert({ workspace_id: workspaceId, order_id: order.id, contact_id: order.contact_id, direction: "received", amount: value, due_date: installmentDueDate, notes: installmentNotes.trim() || null });
     if (insertError) { setError("ثبت قسط انجام نشد: " + insertError.message); setInstallmentSaving(false); return; }
     setMessage("قسط مشتری ثبت شد و در یادآوری‌ها قرار گرفت."); setInstallmentOrderId(""); setInstallmentAmount(""); setInstallmentDueDate(""); setInstallmentNotes(""); setShowInstallmentForm(false); await loadData(); setInstallmentSaving(false);
+  }
+
+  function startEditInstallment(item: Installment) {
+    setEditingInstallmentId(item.id);
+    setEditInstallmentAmount(formatMoneyInput(String(item.amount)));
+    setEditInstallmentDueDate(item.due_date.slice(0,10));
+    setEditInstallmentNotes(item.notes ?? "");
+  }
+
+  async function saveInstallmentEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(""); setMessage("");
+    const item = installments.find(row => row.id === editingInstallmentId);
+    if (!item || !workspaceId) return;
+    const value = parseNumber(editInstallmentAmount);
+    if (value <= 0) { setError("مبلغ قسط باید بیشتر از صفر باشد."); return; }
+    if (!editInstallmentDueDate) { setError("تاریخ سررسید را وارد کن."); return; }
+    const paid = payments.filter(p => p.installment_id === item.id && p.direction === item.direction).reduce((sum,p) => sum + Number(p.amount),0);
+    if (value < paid) { setError("مبلغ قسط نمی‌تواند از پرداخت‌های ثبت‌شده آن کمتر باشد."); return; }
+    const order = orders.find(row => row.id === item.order_id);
+    if (!order) { setError("سفارش مرتبط با این قسط پیدا نشد."); return; }
+    const orderPayments = payments.filter(p => p.order_id === item.order_id && p.direction === item.direction).reduce((sum,p) => sum + Number(p.amount),0);
+    const otherPlanned = installments.filter(row => row.id !== item.id && row.order_id === item.order_id && row.direction === item.direction && row.status === "scheduled").reduce((sum,row) => sum + Math.max(0, Number(row.amount) - payments.filter(p => p.installment_id === row.id && p.direction === row.direction).reduce((v,p) => v + Number(p.amount),0)),0);
+    const maxAllowed = paid + Math.max(0, Number(order.total) - orderPayments - otherPlanned);
+    if (item.status === "scheduled" && value > maxAllowed) { setError("مبلغ قسط از مانده قابل برنامه‌ریزی سفارش بیشتر است. حداکثر مبلغ مجاز: " + money(maxAllowed) + " تومان."); return; }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) { setError("اتصال پایگاه داده در دسترس نیست."); return; }
+    setInstallmentSaving(true);
+    const { error: updateError } = await supabase.from("order_installments").update({ amount: value, due_date: editInstallmentDueDate, notes: editInstallmentNotes.trim() || null }).eq("id", item.id).eq("workspace_id", workspaceId);
+    if (updateError) { setError("ویرایش قسط انجام نشد: " + updateError.message); setInstallmentSaving(false); return; }
+    setMessage("اطلاعات قسط ویرایش شد."); setEditingInstallmentId(null); await loadData(); setInstallmentSaving(false);
   }
 
   async function cancelInstallment(item: Installment) {
@@ -536,7 +570,14 @@ export default function FinancePage() {
           <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-black text-[#173452]">پرداخت‌های این قسط</h3><span className="text-[10px] text-slate-500">{selectedInstallmentPayments.length.toLocaleString("fa-IR")} پرداخت</span></div>
           {selectedInstallmentPayments.length ? <div className="mt-2 divide-y divide-slate-200">{selectedInstallmentPayments.map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[11px]"><span><b>{money(Number(p.amount))} تومان</b><span className="mt-1 block text-slate-500">{solarDate(p.paid_at)} · {methods.find(m => m.value === p.payment_method)?.label ?? "—"}</span></span><button type="button" onClick={() => { setSelectedInstallmentId(null); void openPayment(p); }} className="rounded-lg border border-blue-200 px-3 py-2 text-[10px] font-bold text-blue-700">جزئیات و رسید</button></div>)}</div> : <p className="py-4 text-center text-xs text-slate-400">هنوز پرداختی برای این قسط ثبت نشده است.</p>}
         </div>
-        <div className="mt-5 flex flex-wrap justify-end gap-2">{selectedInstallment.status === "scheduled" && selectedInstallment.remaining > 0 && <button type="button" onClick={() => { setDirection("received"); setContactId(selectedInstallment.contact_id ?? ""); setOrderId(selectedInstallment.order_id); setInstallmentId(selectedInstallment.id); setAmount(""); setMethod("bank_transfer"); setPaidAt(new Date().toISOString().slice(0,10)); setBank(""); setTracking(""); setSayad(""); setChequeDueDate(""); setNotes(""); setReceiptFiles([]); setSelectedInstallmentId(null); setShowForm(true); }} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white">ثبت پرداخت برای این قسط</button>}<button type="button" onClick={() => setSelectedInstallmentId(null)} className="rounded-xl border px-4 py-2.5 text-xs">بستن</button></div>
+        {editingInstallmentId === selectedInstallment.id && <form onSubmit={saveInstallmentEdit} className="mt-4 grid gap-3 rounded-xl border border-blue-100 bg-slate-50 p-3">
+          <h3 className="text-xs font-black text-[#173452]">ویرایش اطلاعات قسط</h3>
+          <label className="text-xs font-semibold text-slate-600">مبلغ قسط (تومان)<input required inputMode="numeric" value={editInstallmentAmount} onChange={e => setEditInstallmentAmount(formatMoneyInput(e.target.value))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+          <label className="text-xs font-semibold text-slate-600">تاریخ سررسید<input required type="date" value={editInstallmentDueDate} onChange={e => setEditInstallmentDueDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+          <label className="text-xs font-semibold text-slate-600">توضیحات<textarea value={editInstallmentNotes} onChange={e => setEditInstallmentNotes(e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"/></label>
+          <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditingInstallmentId(null)} className="rounded-lg border px-3 py-2 text-xs">انصراف</button><button type="submit" disabled={installmentSaving} className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white">{installmentSaving ? "در حال ذخیره..." : "ذخیره تغییرات"}</button></div>
+        </form>}
+        <div className="mt-5 flex flex-wrap justify-end gap-2">{selectedInstallment.status === "scheduled" && selectedInstallment.remaining > 0 && <button type="button" onClick={() => { setDirection("received"); setContactId(selectedInstallment.contact_id ?? ""); setOrderId(selectedInstallment.order_id); setInstallmentId(selectedInstallment.id); setAmount(""); setMethod("bank_transfer"); setPaidAt(new Date().toISOString().slice(0,10)); setBank(""); setTracking(""); setSayad(""); setChequeDueDate(""); setNotes(""); setReceiptFiles([]); setSelectedInstallmentId(null); setShowForm(true); }} className="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white">ثبت پرداخت برای این قسط</button>}<button type="button" onClick={() => startEditInstallment(selectedInstallment)} className="rounded-xl border border-blue-200 px-4 py-2.5 text-xs font-bold text-blue-700">ویرایش قسط</button><button type="button" onClick={() => { setEditingInstallmentId(null); setSelectedInstallmentId(null); }} className="rounded-xl border px-4 py-2.5 text-xs">بستن</button></div>
       </section></div>}
       {viewingContactId && (() => {
         const person = contactMap.get(viewingContactId);
