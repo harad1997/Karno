@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { getActiveWorkspaceMembership } from "@/lib/workspace-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type ItemType = "product" | "material" | "service";
@@ -155,8 +156,7 @@ export default function ItemsPage() {
       setLoading(false);
       return;
     }
-    const { data: memberships, error: membershipError } = await supabase
-      .from("workspace_members").select("workspace_id").eq("user_id", userData.user.id).limit(1);
+    const { data: memberships, error: membershipError } = await getActiveWorkspaceMembership(supabase, userData.user.id);
     if (membershipError || !memberships?.[0]?.workspace_id) {
       setError("اطلاعات کارگاه دریافت نشد.");
       setLoading(false);
