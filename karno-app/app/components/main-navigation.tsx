@@ -29,9 +29,11 @@ export default function MainNavigation() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="باز کردن منوی اصلی"
-        className="karno-menu-trigger relative z-[60] flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-200/35 bg-white/[0.07] text-xl text-white transition-all duration-300 hover:bg-cyan-400/15 lg:hidden"
+        className="karno-menu-trigger relative z-[60] flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-200/35 bg-white/[0.07] text-white transition-all duration-300 hover:bg-cyan-400/15 lg:hidden"
       >
-        ☰
+        <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 6.5h16M4 12h16M4 17.5h16" />
+        </svg>
       </button>
 
       <aside className="fixed bottom-0 right-0 top-[128px] z-40 hidden w-60 border-l border-slate-200 bg-white px-3 py-5 shadow-sm lg:block">
@@ -54,14 +56,14 @@ export default function MainNavigation() {
       </aside>
 
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div dir="rtl" className="fixed inset-0 z-[100] lg:hidden">
           <button
             type="button"
             aria-label="بستن منو"
             onClick={() => setOpen(false)}
             className="absolute inset-0 bg-slate-950/40"
           />
-          <aside className="absolute bottom-0 right-0 top-0 w-[min(82vw,320px)] overflow-y-auto bg-white px-4 py-5 shadow-xl">
+          <aside dir="rtl" className="absolute bottom-0 right-0 top-0 z-[101] w-[min(82vw,320px)] overflow-y-auto bg-white px-4 py-5 text-right text-slate-700 shadow-2xl">
             <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <div className="text-base font-black text-[#142b45]">منوی کارنو</div>
