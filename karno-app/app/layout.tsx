@@ -9,6 +9,7 @@ import "@fontsource/vazirmatn/800.css";
 
 import "./globals.css";
 import AuthGate from "./auth-gate";
+import ThemeProvider from "./theme-provider";
 
 export const metadata: Metadata = {
   title: "کارنو | مدیریت هوشمند کسب‌وکار",
@@ -22,7 +23,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="fa" dir="rtl">
-      <body><AuthGate>{children}</AuthGate></body>
+      <body><ThemeProvider><AuthGate>{children}</AuthGate></ThemeProvider></body>
     </html>
   );
 }
