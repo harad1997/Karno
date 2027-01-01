@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import MainNavigation from "./components/main-navigation";
+import ThemePicker from "./components/theme-picker";
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -66,6 +67,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             <div><div className="text-xl font-black tracking-tight">کارنو</div><div className="mt-1 text-xs text-slate-300">مدیریت هوشمند کسب‌وکار</div></div>
           </div>
           <div className="flex items-center gap-2">
+            <ThemePicker />
             <a href="/account" aria-label="تنظیمات حساب کاربری" title="تنظیمات حساب کاربری" className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2672ce] text-lg">⚙</a>
             <MainNavigation />
           </div>
