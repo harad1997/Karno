@@ -29,7 +29,7 @@ export default function MainNavigation() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="باز کردن منوی اصلی"
-        className="fixed right-14 top-3 z-[60] flex h-10 w-10 items-center justify-center rounded-lg bg-[#142b45] text-lg text-white shadow-md lg:hidden"
+        className="relative z-[60] flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-lg text-white transition-colors hover:bg-white/20 lg:hidden"
       >
         ☰
       </button>
