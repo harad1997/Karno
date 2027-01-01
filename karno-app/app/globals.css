@@ -121,3 +121,136 @@ html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="divide-slat
 html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="border-slate-"] {
   border-color: #40536a !important;
 }
+
+
+/* App-wide theme contrast system: applies to every authenticated page and modal
+   while keeping the independently themed login screen untouched. */
+html[data-karno-theme="dark"] main:not([data-login-screen]) {
+  color: #edf3fb !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-gray-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-zinc-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-neutral-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-stone-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-[#"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-black"] {
+  color: #e2eaf5 !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-blue-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-indigo-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-cyan-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-sky-"] {
+  color: #9bc8ff !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-pink-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-rose-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-red-"] {
+  color: #fda4af !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-lime-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-yellow-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-orange-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-amber-"] {
+  color: #fcd58b !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-indigo-50"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-cyan-50"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-sky-50"] {
+  background-color: #203b59 !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-rose-50"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-pink-50"] {
+  background-color: #482b3a !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-yellow-50"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-orange-50"] {
+  background-color: #45371f !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-green-50"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-lime-50"] {
+  background-color: #173c36 !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) button:disabled,
+html[data-karno-theme="dark"] main:not([data-login-screen]) [aria-disabled="true"] {
+  color: #aab8c9 !important;
+  opacity: .8;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) table th,
+html[data-karno-theme="dark"] main:not([data-login-screen]) table td {
+  border-color: #40536a !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) input[type="date"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) input[type="number"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) input[type="text"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) input[type="tel"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) input[type="email"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) input[type="password"] {
+  color-scheme: dark;
+}
+
+/* Cream theme: warm surfaces with dark, readable text and distinct status colors. */
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-slate-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-gray-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-zinc-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-neutral-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-stone-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-[#"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-black"] {
+  color: #514332 !important;
+}
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-blue-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-indigo-"] { color: #245b91 !important; }
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-emerald-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-green-"] { color: #176b50 !important; }
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-amber-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-orange-"] { color: #895719 !important; }
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-rose-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-red-"] { color: #a33b43 !important; }
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-slate-400"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="text-slate-500"] { color: #74634e !important; }
+html[data-karno-theme="cream"] main:not([data-login-screen]) input,
+html[data-karno-theme="cream"] main:not([data-login-screen]) select,
+html[data-karno-theme="cream"] main:not([data-login-screen]) textarea {
+  background-color: #fffdf7 !important;
+  color: #403526 !important;
+  border-color: #cdbd9f !important;
+}
+
+/* Turquoise theme: cool surfaces, deep teal text and accessible accent colors. */
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-slate-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-gray-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-zinc-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-neutral-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-stone-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-[#"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-black"] {
+  color: #174b4b !important;
+}
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-blue-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-indigo-"] { color: #155b88 !important; }
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-emerald-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-green-"] { color: #12664e !important; }
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-amber-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-orange-"] { color: #805313 !important; }
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-rose-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-red-"] { color: #a33342 !important; }
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-slate-400"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="text-slate-500"] { color: #456b6b !important; }
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) input,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) select,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) textarea {
+  background-color: #f8fffe !important;
+  color: #123f3f !important;
+  border-color: #9bcfc8 !important;
+}
+
+/* Consistent readable placeholders and focus indicators on all workspace themes. */
+html[data-karno-theme="cream"] main:not([data-login-screen]) input::placeholder,
+html[data-karno-theme="cream"] main:not([data-login-screen]) textarea::placeholder { color: #85745e !important; }
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) input::placeholder,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) textarea::placeholder { color: #557a78 !important; }
+html[data-karno-theme="dark"] main:not([data-login-screen]) :focus-visible,
+html[data-karno-theme="cream"] main:not([data-login-screen]) :focus-visible,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) :focus-visible {
+  outline-color: #60a5fa;
+}
