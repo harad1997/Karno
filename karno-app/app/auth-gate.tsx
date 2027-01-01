@@ -5,12 +5,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import MainNavigation from "./components/main-navigation";
 import ThemePicker from "./components/theme-picker";
+import { setActiveWorkspaceId } from "@/lib/workspace-context";
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [configured, setConfigured] = useState(true);
+  const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceIdState] = useState("");
   const isPublicPath = pathname === "/login" || pathname === "/forgot-password" || pathname === "/update-password";
 
   useEffect(() => {
@@ -45,6 +48,36 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       listener.subscription.unsubscribe();
     };
   }, [isPublicPath, pathname, router]);
+
+  useEffect(() => {
+    if (isPublicPath) return;
+    let alive = true;
+    async function loadWorkspaces() {
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) return;
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) return;
+      const { data: memberships, error } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", auth.user.id);
+      if (error || !memberships?.length) return;
+      const ids = memberships.map((item) => item.workspace_id).filter(Boolean);
+      const { data: rows, error: workspaceError } = await supabase.from("workspaces").select("id,name").in("id", ids);
+      if (!alive || workspaceError || !rows?.length) return;
+      const stored = window.localStorage.getItem("karno-active-workspace") ?? "";
+      const active = rows.some((row) => row.id === stored) ? stored : rows[0].id;
+      if (active !== stored) window.localStorage.setItem("karno-active-workspace", active);
+      setWorkspaces(rows as { id: string; name: string }[]);
+      setActiveWorkspaceIdState(active);
+    }
+    void loadWorkspaces();
+    return () => { alive = false; };
+  }, [isPublicPath, pathname]);
+
+  function switchWorkspace(workspaceId: string) {
+    if (!workspaces.some((workspace) => workspace.id === workspaceId)) return;
+    setActiveWorkspaceId(workspaceId);
+    setActiveWorkspaceIdState(workspaceId);
+    window.location.reload();
+  }
 
   if (isPublicPath) return <>{children}</>;
   if (!ready) {
@@ -98,7 +131,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 text-blue-700">م</span><span className="text-slate-300">♧</span>
             <div className="flex flex-col gap-1"><span className="font-semibold text-slate-600">{weekday}، {persianDate}</span><span className="text-[10px] text-slate-400">{gregorian}</span></div><span className="text-slate-300">▦</span>
           </div>
-          <div className="flex items-center gap-2 text-slate-500"><span>کارگاه من</span><span className="text-slate-300">|</span><span className="font-semibold text-[#26364b]">کارگاه اطلس</span><span>⌄</span></div>
+          <div className="flex items-center gap-2 text-slate-500"><span>کارگاه من</span><span className="text-slate-300">|</span>{workspaces.length > 1 ? <select aria-label="انتخاب کارگاه فعال" value={activeWorkspaceId} onChange={(event) => switchWorkspace(event.target.value)} className="max-w-[180px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[#26364b] outline-none focus:border-blue-400">{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select> : <span className="font-semibold text-[#26364b]">{workspaces[0]?.name ?? "در حال دریافت..."}</span>}</div>
         </div>
       </div>
       <main dir="rtl" className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:mr-60">{children}</main>
