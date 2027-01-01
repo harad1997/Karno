@@ -36,7 +36,7 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
   return (
     <main dir="rtl" className="min-h-screen bg-[#f3f5f9] text-[#26364b]">
       <div className="mx-auto max-w-[1500px] px-3 py-5 sm:px-6 sm:py-7 ">
-        <section className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <section className="karno-home-heading mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
           <div>
             <div className="mb-2 text-[11px] text-slate-400">داشبورد کارگاه / صفحه اصلی</div>
             <h1 className="text-xl font-black text-[#26364b] sm:text-2xl">سلام، روزت بخیر 👋</h1>
