@@ -21,7 +21,7 @@ type DashboardStatIconKind = "orders" | "received" | "balance" | "paid";
 function DashboardStatIcon({ kind }: { kind: DashboardStatIconKind }) {
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
-    <svg viewBox="0 0 32 32" width="25" height="25" aria-hidden="true" {...common}>
+    <svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true" className={`karno-stat-icon-svg karno-stat-icon-${kind}`} {...common}>
       {kind === "orders" && <>
         <rect x="8" y="5.5" width="16" height="21" rx="3" />
         <path d="M12 5.5V4.8A1.8 1.8 0 0 1 13.8 3h4.4A1.8 1.8 0 0 1 20 4.8v.7M12.5 13h7M12.5 18h7M12.5 23h4" />
@@ -146,7 +146,7 @@ export default function Home() {
               { title: "پرداختی این ماه", value: money(paidThisMonth), note: "بر اساس تراکنش‌های ثبت‌شده", icon: "paid" as const },
             ].map((item) => <article key={item.title} className="karno-home-stat flex min-h-[112px] items-start justify-between rounded-xl border p-4 shadow-sm">
               <div><div className="text-xs opacity-70">{item.title}</div><strong className="mt-3 block break-all text-lg font-black tracking-tight">{item.value}</strong><div className="mt-2 text-[10px] opacity-60">{item.note}</div></div>
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-50 to-sky-100 text-blue-700 ring-1 ring-blue-100/80 shadow-sm"><DashboardStatIcon kind={item.icon} /></span>
+              <span className={`karno-stat-icon-shell karno-stat-icon-shell-${item.icon}`}><span className="karno-stat-icon-glow" /><DashboardStatIcon kind={item.icon} /></span>
             </article>)}
           </section>
 
