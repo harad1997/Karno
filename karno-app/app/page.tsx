@@ -16,6 +16,39 @@ const dateFa = (value: string) => value ? new Intl.DateTimeFormat("fa-IR-u-ca-pe
 const statusText: Record<string, string> = { draft: "پیش‌نویس", pending: "در انتظار تأیید", confirmed: "تأییدشده", in_production: "در حال تولید", ready: "آماده تحویل", completed: "تکمیل‌شده", cancelled: "لغوشده" };
 const stageText: Record<string, string> = { registered: "ثبت سفارش", waiting_production: "در انتظار تولید", in_production: "در حال تولید", ready_for_installation: "آماده نصب", installing: "در حال نصب", delivered: "تحویل‌شده", in_transit: "در مسیر", received: "دریافت‌شده" };
 
+type DashboardStatIconKind = "orders" | "received" | "balance" | "paid";
+
+function DashboardStatIcon({ kind }: { kind: DashboardStatIconKind }) {
+  const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  return (
+    <svg viewBox="0 0 32 32" width="25" height="25" aria-hidden="true" {...common}>
+      {kind === "orders" && <>
+        <rect x="8" y="5.5" width="16" height="21" rx="3" />
+        <path d="M12 5.5V4.8A1.8 1.8 0 0 1 13.8 3h4.4A1.8 1.8 0 0 1 20 4.8v.7M12.5 13h7M12.5 18h7M12.5 23h4" />
+        <path d="m10.5 13 .8.8 1.5-1.6M10.5 18l.8.8 1.5-1.6" />
+      </>}
+      {kind === "received" && <>
+        <path d="M5 13.5h22v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" />
+        <path d="M5 13.5 8 7h16l3 6.5M20.5 19h6.5" />
+        <path d="M16 3v12m-4-4 4 4 4-4" />
+        <circle cx="22.5" cy="19" r="1" fill="currentColor" stroke="none" />
+      </>}
+      {kind === "balance" && <>
+        <rect x="4.5" y="8" width="23" height="19" rx="3" />
+        <path d="M5 12h22M9 8V6.5A2.5 2.5 0 0 1 11.5 4H24" />
+        <path d="M17 19h7m-3.5-3.5v7" />
+        <circle cx="10" cy="20" r="1.5" fill="currentColor" stroke="none" />
+      </>}
+      {kind === "paid" && <>
+        <path d="M5 13.5h22v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" />
+        <path d="M5 13.5 8 7h16l3 6.5M20.5 19h6.5" />
+        <path d="M16 16V4m-4 4 4-4 4 4" />
+        <circle cx="22.5" cy="19" r="1" fill="currentColor" stroke="none" />
+      </>}
+    </svg>
+  );
+}
+
 export default function Home() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -107,13 +140,13 @@ export default function Home() {
         {loading ? <div className="rounded-xl border p-8 text-center text-sm">در حال دریافت آمار واقعی کارگاه…</div> : <>
           <section className="karno-home-stats mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { title: "سفارش‌های امروز", value: money(todayOrders), note: "سفارش فروش ثبت‌شده امروز", icon: "▤" },
-              { title: "دریافتی این ماه", value: money(receivedThisMonth), note: "بر اساس تراکنش‌های ثبت‌شده", icon: "↗" },
-              { title: "مانده حساب فروش", value: money(outstanding), note: "مبلغ سفارش‌ها منهای دریافتی‌ها", icon: "◎" },
-              { title: "پرداختی این ماه", value: money(paidThisMonth), note: "بر اساس تراکنش‌های ثبت‌شده", icon: "↙" },
+              { title: "سفارش‌های امروز", value: money(todayOrders), note: "سفارش فروش ثبت‌شده امروز", icon: "orders" as const },
+              { title: "دریافتی این ماه", value: money(receivedThisMonth), note: "بر اساس تراکنش‌های ثبت‌شده", icon: "received" as const },
+              { title: "مانده حساب فروش", value: money(outstanding), note: "مبلغ سفارش‌ها منهای دریافتی‌ها", icon: "balance" as const },
+              { title: "پرداختی این ماه", value: money(paidThisMonth), note: "بر اساس تراکنش‌های ثبت‌شده", icon: "paid" as const },
             ].map((item) => <article key={item.title} className="karno-home-stat flex min-h-[112px] items-start justify-between rounded-xl border p-4 shadow-sm">
               <div><div className="text-xs opacity-70">{item.title}</div><strong className="mt-3 block break-all text-lg font-black tracking-tight">{item.value}</strong><div className="mt-2 text-[10px] opacity-60">{item.note}</div></div>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-lg text-blue-700">{item.icon}</span>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-50 to-sky-100 text-blue-700 ring-1 ring-blue-100/80 shadow-sm"><DashboardStatIcon kind={item.icon} /></span>
             </article>)}
           </section>
 
