@@ -3,10 +3,12 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { setActiveWorkspaceId } from "@/lib/workspace-context";
 
 export default function SetupWorkspacePage() {
   const router = useRouter();
   const [name, setName] = useState("کارگاه اطلس");
+  const [isAddingWorkspace, setIsAddingWorkspace] = useState(false);
   const [tradeType, setTradeType] = useState("تولید درب و پنجره UPVC");
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -15,6 +17,8 @@ export default function SetupWorkspacePage() {
   useEffect(() => {
     let active = true;
     async function checkWorkspace() {
+      const adding = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("new") === "1";
+      if (adding) { setIsAddingWorkspace(true); setName("کارگاه جدید"); }
       const supabase = getSupabaseBrowserClient();
       if (!supabase) {
         if (active) {
@@ -39,7 +43,7 @@ export default function SetupWorkspacePage() {
         setChecking(false);
         return;
       }
-      if (data && data.length > 0) {
+      if (data && data.length > 0 && !adding) {
         router.replace("/");
         return;
       }
@@ -72,6 +76,7 @@ export default function SetupWorkspacePage() {
       setBusy(false);
       return;
     }
+    setActiveWorkspaceId(data as string);
     router.replace("/");
     router.refresh();
   }
@@ -84,8 +89,8 @@ export default function SetupWorkspacePage() {
     <main dir="rtl" className="flex min-h-screen items-center justify-center bg-[#f3f5f9] px-4 py-8 text-[#26364b]">
       <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="text-center">
-          <h1 className="text-xl font-black text-[#173452]">راه‌اندازی کارگاه در کارنو</h1>
-          <p className="mt-2 text-sm leading-7 text-slate-500">اطلاعات اولیه فضای کاری‌ات را ثبت کن. بعداً می‌توانی آن‌ها را تغییر بدهی.</p>
+          <h1 className="text-xl font-black text-[#173452]">{isAddingWorkspace ? "افزودن کارگاه جدید" : "راه‌اندازی کارگاه در کارنو"}</h1>
+          <p className="mt-2 text-sm leading-7 text-slate-500">{isAddingWorkspace ? "اطلاعات کارگاه جدید را وارد کن. اطلاعات کارگاه‌های قبلی بدون تغییر باقی می‌مانند." : "اطلاعات اولیه فضای کاری‌ات را ثبت کن. بعداً می‌توانی آن‌ها را تغییر بدهی."}</p>
         </div>
         <form onSubmit={handleSubmit} className="mt-7 space-y-4">
           <label className="block text-xs font-semibold text-slate-600">
@@ -98,7 +103,7 @@ export default function SetupWorkspacePage() {
           </label>
           {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-xs leading-6 text-red-700">{error}</p>}
           <button type="submit" disabled={busy || !name.trim()} className="w-full rounded-xl bg-[#2871ca] px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
-            {busy ? "در حال ساخت..." : "ثبت و ورود به کارنو"}
+            {busy ? "در حال ساخت..." : isAddingWorkspace ? "ساخت کارگاه و ورود به آن" : "ثبت و ورود به کارنو"}
           </button>
         </form>
       </section>
