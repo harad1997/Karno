@@ -19,6 +19,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [savingWorkspaceName, setSavingWorkspaceName] = useState(false);
   const [workspaceNameError, setWorkspaceNameError] = useState("");
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+  const [confirmDeleteWorkspace, setConfirmDeleteWorkspace] = useState(false);
+  const [deletingWorkspace, setDeletingWorkspace] = useState(false);
+  const [deleteWorkspaceError, setDeleteWorkspaceError] = useState("");
   const isPublicPath = pathname === "/login" || pathname === "/forgot-password" || pathname === "/update-password";
 
   useEffect(() => {
@@ -99,6 +102,33 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     }
     setWorkspaces((current) => current.map((workspace) => workspace.id === activeWorkspaceId ? { ...workspace, name: nextName } : workspace));
     setEditingWorkspaceName(false);
+  }
+
+  async function deleteCurrentWorkspace() {
+    if (!activeWorkspaceId || workspaces.length <= 1) {
+      setDeleteWorkspaceError("حداقل یک کارگاه باید در حساب باقی بماند.");
+      return;
+    }
+    setDeletingWorkspace(true);
+    setDeleteWorkspaceError("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setDeleteWorkspaceError("اتصال به پایگاه داده برقرار نیست.");
+      setDeletingWorkspace(false);
+      return;
+    }
+    const { error } = await supabase.rpc("delete_empty_workspace", { p_workspace_id: activeWorkspaceId });
+    setDeletingWorkspace(false);
+    if (error) {
+      setDeleteWorkspaceError(error.message.includes("اطلاعات ثبت‌شده") ? "این کارگاه اطلاعات ثبت‌شده دارد و برای محافظت از اطلاعات، حذف نشد." : error.message.includes("فقط مالک") ? "فقط مالک کارگاه اجازه حذف آن را دارد." : "حذف کارگاه انجام نشد. دوباره تلاش کن.");
+      return;
+    }
+    const remaining = workspaces.filter((workspace) => workspace.id !== activeWorkspaceId);
+    setWorkspaces(remaining);
+    setActiveWorkspaceId(remaining[0].id);
+    setConfirmDeleteWorkspace(false);
+    setWorkspaceMenuOpen(false);
+    window.location.reload();
   }
 
   function switchWorkspace(workspaceId: string) {
@@ -200,6 +230,15 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                   >
                     ✎ ویرایش نام کارگاه
                   </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setDeleteWorkspaceError(""); setWorkspaceMenuOpen(false); setConfirmDeleteWorkspace(true); }}
+                    disabled={workspaces.length <= 1}
+                    className="w-full px-3 py-2.5 text-right text-xs font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    حذف کامل این کارگاه
+                  </button>
                   <a
                     href="/setup-workspace?new=1"
                     role="menuitem"
@@ -215,6 +254,19 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         </div>
       </div>
       <main dir="rtl" className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:mr-60">{children}</main>
+      {confirmDeleteWorkspace && (
+        <div dir="rtl" className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !deletingWorkspace) setConfirmDeleteWorkspace(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="delete-workspace-title" className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl">
+            <h2 id="delete-workspace-title" className="text-base font-extrabold text-red-700">حذف کامل کارگاه</h2>
+            <p className="mt-2 text-sm leading-7 text-slate-600">کارگاه «{workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.name}» برای حذف بررسی می‌شود. فقط اگر هیچ اطلاعاتی در آن ثبت نشده باشد حذف خواهد شد. کارگاه‌های دیگر دست‌نخورده می‌مانند.</p>
+            {deleteWorkspaceError && <p role="alert" className="mt-2 text-xs leading-6 text-red-600">{deleteWorkspaceError}</p>}
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => void deleteCurrentWorkspace()} disabled={deletingWorkspace || workspaces.length <= 1} className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{deletingWorkspace ? "در حال بررسی و حذف..." : "تأیید حذف کارگاه"}</button>
+              <button type="button" onClick={() => setConfirmDeleteWorkspace(false)} disabled={deletingWorkspace} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600">انصراف</button>
+            </div>
+          </section>
+        </div>
+      )}
       {editingWorkspaceName && (
         <div dir="rtl" className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingWorkspaceName) setEditingWorkspaceName(false); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="edit-workspace-title" className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl">
