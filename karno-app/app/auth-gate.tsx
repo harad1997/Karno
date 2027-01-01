@@ -18,6 +18,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [workspaceNameDraft, setWorkspaceNameDraft] = useState("");
   const [savingWorkspaceName, setSavingWorkspaceName] = useState(false);
   const [workspaceNameError, setWorkspaceNameError] = useState("");
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const isPublicPath = pathname === "/login" || pathname === "/forgot-password" || pathname === "/update-password";
 
   useEffect(() => {
@@ -161,7 +162,57 @@ export default function AuthGate({ children }: { children: ReactNode }) {
               <span className="text-[10px] text-slate-400">{gregorian}</span>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-slate-500"><span>کارگاه من</span><span className="text-slate-300">|</span>{workspaces.length > 1 ? <select aria-label="انتخاب کارگاه فعال" value={activeWorkspaceId} onChange={(event) => switchWorkspace(event.target.value)} className="max-w-[180px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[#26364b] outline-none focus:border-blue-400">{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select> : <span className="font-semibold text-[#26364b]">{workspaces[0]?.name ?? "در حال دریافت..."}</span>}<button type="button" onClick={() => { const active = workspaces.find((workspace) => workspace.id === activeWorkspaceId); setWorkspaceNameDraft(active?.name ?? ""); setWorkspaceNameError(""); setEditingWorkspaceName(true); }} disabled={!activeWorkspaceId} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">ویرایش نام</button><a href="/setup-workspace?new=1" className="mr-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100">+ کارگاه جدید</a></div>
+          <div className="flex flex-wrap items-center gap-2 text-slate-500">
+            <span>کارگاه من</span>
+            <span className="text-slate-300">|</span>
+            <div className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={workspaceMenuOpen}
+                onClick={() => setWorkspaceMenuOpen((open) => !open)}
+                disabled={!activeWorkspaceId}
+                className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#26364b] shadow-sm hover:border-blue-300 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <span>{workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.name ?? "در حال دریافت..."}</span>
+                <span className="text-[10px] text-slate-400">⌄</span>
+              </button>
+              {workspaceMenuOpen && (
+                <div role="menu" className="absolute left-0 top-full z-[90] mt-2 min-w-[210px] overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-right shadow-xl">
+                  <div className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold text-slate-400">انتخاب کارگاه</div>
+                  {workspaces.map((workspace) => (
+                    <button
+                      key={workspace.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setWorkspaceMenuOpen(false); if (workspace.id !== activeWorkspaceId) switchWorkspace(workspace.id); }}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-blue-50"
+                    >
+                      <span>{workspace.name}</span>
+                      {workspace.id === activeWorkspaceId && <span className="text-blue-700">✓ فعال</span>}
+                    </button>
+                  ))}
+                  <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { const active = workspaces.find((workspace) => workspace.id === activeWorkspaceId); setWorkspaceNameDraft(active?.name ?? ""); setWorkspaceNameError(""); setWorkspaceMenuOpen(false); setEditingWorkspaceName(true); }}
+                    className="w-full px-3 py-2.5 text-right text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    ✎ ویرایش نام کارگاه
+                  </button>
+                  <a
+                    href="/setup-workspace?new=1"
+                    role="menuitem"
+                    onClick={() => setWorkspaceMenuOpen(false)}
+                    className="block px-3 py-2.5 text-xs font-bold text-blue-700 hover:bg-blue-50"
+                  >
+                    + ساخت کارگاه جدید
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
       <main dir="rtl" className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:mr-60">{children}</main>
