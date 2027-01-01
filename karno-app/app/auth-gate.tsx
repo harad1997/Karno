@@ -155,7 +155,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         </div>
       </header>
       <div dir="rtl" className="karno-subheader border-b border-slate-200 bg-white print:hidden">
-        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-start gap-4 px-4 py-2.5 text-xs sm:px-7">
+        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-end gap-4 px-4 py-2.5 text-xs sm:px-7">
           <div className="flex flex-wrap items-center gap-3 text-slate-500">
             <span>کارگاه من</span>
             <span className="text-slate-300">|</span>
