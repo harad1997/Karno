@@ -511,3 +511,116 @@ html[data-karno-theme="cream"] .karno-home-page .karno-home-heading button,
 html[data-karno-theme="turquoise"] .karno-home-page .karno-home-heading button {
   background:#2871ca !important; color:#fff !important; border:1px solid #5796df !important;
 }
+
+
+/* Refined animated icons for the four live dashboard statistics. */
+.karno-home-stat {
+  transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease;
+}
+.karno-home-stat:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(35, 75, 120, .10);
+}
+.karno-stat-icon-shell {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  overflow: hidden;
+  border: 1px solid rgba(115, 166, 220, .28);
+  border-radius: 15px;
+  color: #2369ad;
+  background: linear-gradient(145deg, #f8fcff 0%, #e4f1ff 55%, #d8eaff 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 5px 13px rgba(48, 105, 164, .10);
+  transition: transform .28s cubic-bezier(.2,.8,.2,1), box-shadow .28s ease;
+}
+.karno-stat-icon-glow {
+  position: absolute;
+  z-index: -1;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: rgba(99, 165, 226, .16);
+  filter: blur(7px);
+  animation: karno-icon-glow 3.8s ease-in-out infinite;
+}
+.karno-stat-icon-svg {
+  overflow: visible;
+  filter: drop-shadow(0 1px 1px rgba(32, 83, 133, .12));
+  animation: karno-icon-float 4s ease-in-out infinite;
+}
+.karno-stat-icon-shell-orders .karno-stat-icon-svg { animation-delay: -.3s; }
+.karno-stat-icon-shell-received .karno-stat-icon-svg { animation-delay: -.9s; }
+.karno-stat-icon-shell-balance .karno-stat-icon-svg { animation-delay: -1.5s; }
+.karno-stat-icon-shell-paid .karno-stat-icon-svg { animation-delay: -2.1s; }
+.karno-stat-icon-received path:nth-of-type(3),
+.karno-stat-icon-paid path:nth-of-type(3) {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: karno-money-arrow 1.8s ease-in-out infinite;
+}
+.karno-stat-icon-orders path:last-of-type {
+  stroke-dasharray: 14;
+  stroke-dashoffset: 0;
+  animation: karno-check-draw 3.4s ease-in-out infinite;
+}
+.karno-stat-icon-balance circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: karno-balance-pulse 2.8s ease-in-out infinite;
+}
+.karno-home-stat:hover .karno-stat-icon-shell {
+  transform: translateY(-2px) rotate(-4deg) scale(1.07);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 9px 18px rgba(48, 105, 164, .18);
+}
+.karno-home-stat:hover .karno-stat-icon-svg { animation-duration: 1.1s; }
+@keyframes karno-icon-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+@keyframes karno-icon-glow {
+  0%, 100% { opacity: .48; transform: scale(.85); }
+  50% { opacity: .9; transform: scale(1.2); }
+}
+@keyframes karno-money-arrow {
+  0%, 100% { transform: translateY(1px); }
+  50% { transform: translateY(-2px); }
+}
+@keyframes karno-check-draw {
+  0%, 15%, 100% { stroke-dashoffset: 0; }
+  45%, 70% { stroke-dashoffset: 14; }
+}
+@keyframes karno-balance-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.22); opacity: .72; }
+}
+html[data-karno-theme="dark"] .karno-stat-icon-shell {
+  color: #a9d2ff;
+  background: linear-gradient(145deg, #2a4562, #20364e 70%, #1c3046);
+  border-color: #52718f;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 5px 14px rgba(0,0,0,.2);
+}
+html[data-karno-theme="cream"] .karno-stat-icon-shell {
+  color: #8a6232;
+  background: linear-gradient(145deg, #fffdf7, #f4e7cf 70%, #eddbba);
+  border-color: #ddc69f;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 5px 13px rgba(117,87,46,.10);
+}
+html[data-karno-theme="turquoise"] .karno-stat-icon-shell {
+  color: #187b78;
+  background: linear-gradient(145deg, #f5fffd, #d9f3ee 70%, #c7e9e2);
+  border-color: #a8d9d0;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 5px 13px rgba(32,117,108,.10);
+}
+@media (prefers-reduced-motion: reduce) {
+  .karno-home-stat, .karno-stat-icon-shell, .karno-stat-icon-svg,
+  .karno-stat-icon-glow, .karno-stat-icon-received path:nth-of-type(3),
+  .karno-stat-icon-paid path:nth-of-type(3), .karno-stat-icon-orders path:last-of-type,
+  .karno-stat-icon-balance circle {
+    animation: none !important;
+    transition: none !important;
+  }
+}
