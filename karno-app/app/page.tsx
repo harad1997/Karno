@@ -65,7 +65,9 @@ export default function Home() {
   const purchases = useMemo(() => orders.filter((order) => order.order_type === "purchase" && order.status !== "cancelled"), [orders]);
   const receivedThisMonth = payments.filter((payment) => payment.direction === "received" && payment.paid_at >= monthStart).reduce((sum, payment) => sum + Number(payment.amount), 0);
   const paidThisMonth = payments.filter((payment) => payment.direction === "paid" && payment.paid_at >= monthStart).reduce((sum, payment) => sum + Number(payment.amount), 0);
-  const outstanding = Math.max(0, sales.reduce((sum, order) => sum + Number(order.total), 0) - payments.filter((payment) => payment.direction === "received").reduce((sum, payment) => sum + Number(payment.amount), 0));
+  const saleOrderIds = new Set(sales.map((order) => order.id));
+  const receivedForSales = payments.filter((payment) => payment.direction === "received" && payment.order_id && saleOrderIds.has(payment.order_id)).reduce((sum, payment) => sum + Number(payment.amount), 0);
+  const outstanding = Math.max(0, sales.reduce((sum, order) => sum + Number(order.total), 0) - receivedForSales);
   const todayOrders = sales.filter((order) => order.order_date === todayIso).length;
   const activeOrders = sales.filter((order) => !["completed", "cancelled"].includes(order.status));
   const productionCount = sales.filter((order) => ["waiting_production", "in_production"].includes(order.production_stage)).length;
@@ -96,7 +98,7 @@ export default function Home() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/orders" className="rounded-lg border px-4 py-2.5 text-xs font-bold">فهرست سفارش‌ها</Link>
-            <Link href="/orders?new=1" className="rounded-lg bg-[#2871ca] px-4 py-2.5 text-xs font-bold text-white shadow-sm">+ سفارش جدید</Link>
+            <Link href="/orders" className="rounded-lg bg-[#2871ca] px-4 py-2.5 text-xs font-bold text-white shadow-sm">+ سفارش جدید</Link>
           </div>
         </section>
 
