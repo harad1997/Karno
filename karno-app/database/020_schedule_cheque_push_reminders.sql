@@ -1,3 +1,5 @@
+select cron.unschedule(jobid) from cron.job where jobname = 'karno-cheque-push-daily';
+
 select cron.schedule(
   'karno-cheque-push-daily',
   '30 4 * * *',
