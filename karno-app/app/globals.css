@@ -103,3 +103,21 @@ html[data-karno-theme="dark"] main:not([data-login-screen]) input::placeholder,
 html[data-karno-theme="dark"] main:not([data-login-screen]) textarea::placeholder {
   color: #a9b8ca !important;
 }
+
+
+/* Reports page: prevent dark navy figures and labels disappearing on dark cards */
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-[#173e68]"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-[#173452]"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-blue-800"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-blue-700"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-blue-600"] {
+  color: #9bc8ff !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-slate-400"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-slate-500"] {
+  color: #b6c4d5 !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="divide-slate-"] > :not([hidden]) ~ :not([hidden]),
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="border-slate-"] {
+  border-color: #40536a !important;
+}
