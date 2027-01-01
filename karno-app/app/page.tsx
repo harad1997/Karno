@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { getActiveWorkspaceMembership } from "@/lib/workspace-context";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -32,7 +33,7 @@ export default function Home() {
     if (!supabase) { setError("اتصال پایگاه داده در دسترس نیست."); setLoading(false); return; }
     const { data: auth, error: authError } = await supabase.auth.getUser();
     if (authError || !auth.user) { setError("برای مشاهده داشبورد وارد حساب کاربری شو."); setLoading(false); return; }
-    const { data: memberships, error: memberError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", auth.user.id).limit(1);
+    const { data: memberships, error: memberError } = await getActiveWorkspaceMembership(supabase, auth.user.id);
     if (memberError || !memberships?.[0]?.workspace_id) { setError("اطلاعات کارگاه پیدا نشد."); setLoading(false); return; }
     const workspaceId = memberships[0].workspace_id;
     const [workspaceResult, orderResult, contactResult, paymentResult, itemResult, movementResult] = await Promise.all([
