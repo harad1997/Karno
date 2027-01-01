@@ -10,8 +10,10 @@ type Payment = {
   id: string; contact_id: string | null; order_id: string | null; direction: "received" | "paid";
   amount: number; payment_method: "cash" | "bank_transfer" | "card" | "cheque" | "other";
   paid_at: string; tracking_number: string | null; cheque_sayad_number: string | null; cheque_due_date: string | null;
+  cheque_status: "pending" | "settled" | "returned" | null; cheque_status_note: string | null;
   bank_name: string | null; notes: string | null;
 };
+type ChequeStatusHistory = { id: string; status: "pending" | "settled" | "returned"; note: string | null; changed_at: string };
 const banks = ["بانک ملی", "بانک سپه", "بانک ملت", "بانک تجارت", "بانک صادرات", "بانک رفاه", "بانک کشاورزی", "بانک مسکن", "پست بانک", "بانک پارسیان", "بانک پاسارگاد", "بانک سامان", "بانک اقتصاد نوین", "بانک شهر", "بانک دی", "بانک گردشگری", "بانک ایران زمین", "بانک کارآفرین", "بانک سینا", "بانک سرمایه", "بانک خاورمیانه", "بانک قرض‌الحسنه مهر ایران", "بانک قرض‌الحسنه رسالت"];
 const methods = [{ value: "cash", label: "نقدی" }, { value: "bank_transfer", label: "واریز بانکی" }, { value: "card", label: "کارت‌خوان" }, { value: "cheque", label: "چک" }, { value: "other", label: "سایر" }];
 const normalizeDigits = (value: string) => value.replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
@@ -92,6 +94,9 @@ export default function FinancePage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Payment | null>(null);
   const [viewing, setViewing] = useState<Payment | null>(null);
+  const [chequeStatusHistory, setChequeStatusHistory] = useState<ChequeStatusHistory[]>([]);
+  const [chequeStatusNote, setChequeStatusNote] = useState("");
+  const [chequeStatusSaving, setChequeStatusSaving] = useState(false);
   const [viewingContactId, setViewingContactId] = useState<string | null>(null);
   const [paymentAttachments, setPaymentAttachments] = useState<PaymentAttachment[]>([]);
   const [paymentAttachmentsLoading, setPaymentAttachmentsLoading] = useState(false);
@@ -170,7 +175,7 @@ export default function FinancePage() {
     if (method === "cheque" && !sayad.trim()) { setError("شماره صیاد چک را وارد کن."); return; }
     if (method === "cheque" && !chequeDueDate) { setError("تاریخ سررسید چک را انتخاب کن."); return; }
     const supabase = getSupabaseBrowserClient(); if (!supabase || !workspaceId) { setError("اطلاعات اتصال یا کارگاه در دسترس نیست."); return; }
-    const payload = { workspace_id: workspaceId, contact_id: contactId, order_id: orderId || null, direction, amount: value, payment_method: method, paid_at: new Date(paidAt + "T12:00:00").toISOString(), bank_name: bank || null, tracking_number: tracking.trim() || null, cheque_sayad_number: method === "cheque" ? sayad.trim() : null, cheque_due_date: method === "cheque" ? chequeDueDate : null, notes: notes.trim() || null };
+    const payload = { workspace_id: workspaceId, contact_id: contactId, order_id: orderId || null, direction, amount: value, payment_method: method, paid_at: new Date(paidAt + "T12:00:00").toISOString(), bank_name: bank || null, tracking_number: tracking.trim() || null, cheque_sayad_number: method === "cheque" ? sayad.trim() : null, cheque_due_date: method === "cheque" ? chequeDueDate : null, cheque_status: method === "cheque" ? (editing?.cheque_status ?? "pending") : null, notes: notes.trim() || null };
     setSaving(true);
     let paymentId = editing?.id ?? "";
     if (editing) {
@@ -210,16 +215,49 @@ export default function FinancePage() {
   }
   async function openPayment(payment: Payment) {
     setViewing(payment);
+    setChequeStatusHistory([]);
+    setChequeStatusNote("");
     setPaymentAttachments([]);
     setPaymentAttachmentsLoading(true);
     const supabase = getSupabaseBrowserClient();
     if (!supabase) { setPaymentAttachmentsLoading(false); return; }
+    if (payment.payment_method === "cheque") {
+      const { data: history, error: historyError } = await supabase.from("payment_cheque_status_history")
+        .select("id,status,note,changed_at").eq("payment_id", payment.id).order("changed_at", { ascending: false });
+      if (historyError) setError("دریافت سابقه وضعیت چک انجام نشد: " + historyError.message);
+      else setChequeStatusHistory((history ?? []) as ChequeStatusHistory[]);
+    }
     const { data, error: attachmentError } = await supabase.from("attachments")
       .select("id, file_name, storage_key, content_type, file_size_bytes, created_at, document_type")
       .eq("payment_id", payment.id).order("created_at", { ascending: false });
     if (attachmentError) setError("دریافت رسیدهای تراکنش انجام نشد: " + attachmentError.message);
     else setPaymentAttachments((data ?? []) as PaymentAttachment[]);
     setPaymentAttachmentsLoading(false);
+  }
+
+  async function updateChequeStatus(nextStatus: "pending" | "settled" | "returned") {
+    if (!viewing || viewing.payment_method !== "cheque" || !workspaceId) return;
+    if (viewing.cheque_status === nextStatus) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) { setError("اتصال پایگاه داده در دسترس نیست."); return; }
+    setChequeStatusSaving(true); setError("");
+    const { error: updateError } = await supabase.from("payments").update({
+      cheque_status: nextStatus, cheque_status_note: chequeStatusNote.trim() || null,
+    }).eq("id", viewing.id).eq("workspace_id", workspaceId);
+    if (updateError) {
+      setError("تغییر وضعیت چک انجام نشد: " + updateError.message);
+      setChequeStatusSaving(false); return;
+    }
+    const updated = { ...viewing, cheque_status: nextStatus, cheque_status_note: chequeStatusNote.trim() || null };
+    setViewing(updated);
+    setPayments(current => current.map(p => p.id === viewing.id ? updated : p));
+    const { data: history, error: historyError } = await supabase.from("payment_cheque_status_history")
+      .select("id,status,note,changed_at").eq("payment_id", viewing.id).order("changed_at", { ascending: false });
+    if (historyError) setError("وضعیت تغییر کرد، اما دریافت سابقه انجام نشد: " + historyError.message);
+    else setChequeStatusHistory((history ?? []) as ChequeStatusHistory[]);
+    setChequeStatusNote("");
+    setMessage("وضعیت چک تغییر کرد و سابقه آن ثبت شد.");
+    setChequeStatusSaving(false);
   }
 
   async function uploadPaymentAttachment(event: ChangeEvent<HTMLInputElement>) {
@@ -391,6 +429,18 @@ export default function FinancePage() {
         </section></div>;
       })()}
       {viewing && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-3" onClick={() => setViewing(null)}><section role="dialog" aria-modal="true" onClick={e => e.stopPropagation()} className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"><div className="flex items-center justify-between"><h2 className="font-black text-[#173452]">جزئیات تراکنش</h2><button type="button" onClick={() => setViewing(null)} className="text-slate-500">✕</button></div><div className="mt-4 space-y-3 text-xs"><div>شخص: <b>{viewing.contact_id ? contactMap.get(viewing.contact_id)?.name : "—"}</b></div><div>نوع: <b>{viewing.direction === "received" ? "دریافت از مشتری" : "پرداخت به فروشنده"}</b></div><div>مبلغ: <b>{money(Number(viewing.amount))} تومان</b></div><div>تاریخ: <b>{solarDate(viewing.paid_at)}</b></div><div>سفارش: <b>{viewing.order_id ? orderMap.get(viewing.order_id)?.order_number : "بدون اتصال"}</b></div><div>روش: <b>{methods.find(m => m.value === viewing.payment_method)?.label}</b></div><div>بانک: <b>{viewing.bank_name || "—"}</b></div><div>شماره پیگیری: <b>{viewing.tracking_number || "—"}</b></div><div>شماره صیاد: <b>{viewing.cheque_sayad_number || "—"}</b></div><div>سررسید چک: <b>{viewing.cheque_due_date ? solarDate(viewing.cheque_due_date) : "—"}</b></div><div>توضیحات: <b>{viewing.notes || "—"}</b></div></div>
+        {viewing.payment_method === "cheque" && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xs font-black text-[#173452]">وضعیت و پیگیری چک</h3><span className={"rounded-full px-3 py-1 text-[10px] font-bold " + (viewing.cheque_status === "settled" ? "bg-emerald-100 text-emerald-700" : viewing.cheque_status === "returned" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700")}>{viewing.cheque_status === "settled" ? (viewing.direction === "received" ? "وصول‌شده" : "پاس‌شده") : viewing.cheque_status === "returned" ? "برگشتی" : (viewing.direction === "received" ? "در انتظار وصول" : "در انتظار پاس شدن")}</span></div>
+          <label className="mt-3 block text-[10px] font-semibold text-slate-600">یادداشت تغییر وضعیت (اختیاری)<textarea value={chequeStatusNote} onChange={e => setChequeStatusNote(e.target.value)} rows={2} placeholder="مثلاً چک در تاریخ امروز وصول شد..." className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2 text-xs"/></label>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" disabled={chequeStatusSaving || viewing.cheque_status === "settled"} onClick={() => updateChequeStatus("settled")} className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-bold text-white disabled:opacity-40">{viewing.direction === "received" ? "ثبت وصول‌شده" : "ثبت پاس‌شده"}</button>
+            <button type="button" disabled={chequeStatusSaving || viewing.cheque_status === "returned"} onClick={() => updateChequeStatus("returned")} className="rounded-lg bg-red-600 px-3 py-2 text-[10px] font-bold text-white disabled:opacity-40">ثبت برگشتی</button>
+            <button type="button" disabled={chequeStatusSaving || viewing.cheque_status === "pending"} onClick={() => updateChequeStatus("pending")} className="rounded-lg border border-amber-300 px-3 py-2 text-[10px] font-bold text-amber-800 disabled:opacity-40">بازگشت به حالت انتظار</button>
+          </div>
+          <div className="mt-4 border-t border-amber-200 pt-3"><b className="text-[10px] text-slate-700">سابقه تغییر وضعیت</b>
+            {chequeStatusHistory.length ? <div className="mt-2 space-y-2">{chequeStatusHistory.map(item => <div key={item.id} className="rounded-lg bg-white px-3 py-2 text-[10px]"><div className="flex justify-between gap-2"><b>{item.status === "settled" ? (viewing.direction === "received" ? "وصول‌شده" : "پاس‌شده") : item.status === "returned" ? "برگشتی" : (viewing.direction === "received" ? "در انتظار وصول" : "در انتظار پاس شدن")}</b><span className="text-slate-400">{solarDate(item.changed_at)}</span></div>{item.note && <p className="mt-1 text-slate-500">{item.note}</p>}</div>)}</div> : <p className="mt-2 text-[10px] text-slate-400">سابقه‌ای ثبت نشده است.</p>}
+          </div>
+        </div>}
         <div className="mt-5 rounded-xl border border-blue-100 bg-slate-50 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-xs font-black text-[#173452]">رسیدهای این تراکنش</h3><p className="mt-1 text-[10px] text-slate-500">هر پرداخت رسید مستقل خودش را دارد.</p></div><label className={`cursor-pointer rounded-lg bg-[#2871ca] px-3 py-2 text-[10px] font-bold text-white ${paymentAttachmentUploading ? "pointer-events-none opacity-50" : ""}`}>{paymentAttachmentUploading ? "در حال بارگذاری..." : "+ افزودن رسید"}<input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" disabled={paymentAttachmentUploading} onChange={uploadPaymentAttachment}/></label></div>
           {paymentAttachmentsLoading ? <p className="py-4 text-center text-xs text-slate-400">در حال دریافت رسیدها...</p> : paymentAttachments.length === 0 ? <p className="py-4 text-center text-xs text-slate-400">برای این تراکنش هنوز رسیدی ثبت نشده است.</p> : <div className="mt-2 divide-y divide-slate-200">{paymentAttachments.map(file => <div key={file.id} className="flex items-center justify-between gap-2 py-2"><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-bold">{file.file_name}</div><div className="mt-1 text-[10px] text-slate-400">{file.file_size_bytes ? (file.file_size_bytes / 1024 / 1024).toFixed(1) + " مگابایت" : "—"} · {solarDate(file.created_at.slice(0,10))}</div></div><div className="flex gap-1"><button type="button" onClick={() => downloadPaymentAttachment(file)} className="rounded-lg border border-blue-200 px-2 py-1.5 text-[10px] text-blue-700">دریافت</button><button type="button" onClick={() => deletePaymentAttachment(file)} className="rounded-lg border border-red-200 px-2 py-1.5 text-[10px] text-red-600">حذف</button></div></div>)}</div>}
