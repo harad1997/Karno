@@ -1,0 +1,1 @@
+revoke all on table public.push_delivery_log from anon, authenticated; grant all on table public.push_delivery_log to service_role;
