@@ -315,7 +315,7 @@ export default function FinancePage() {
             return <div className="sm:col-span-2 -mt-1 rounded-xl border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs">
               <span className="text-slate-600">مانده حساب {selected?.name}: </span>
               <b className={balance > 0 ? "text-amber-700" : balance < 0 ? "text-emerald-700" : "text-slate-700"}>{money(Math.abs(balance))} تومان</b>
-              <span className="mr-2 text-slate-500">{balance > 0 ? (direction === "received" ? "بدهکار است" : "بدهی ما") : balance < 0 ? (direction === "received" ? "بستانکار است" : "بستانکاری ما") : "تسویه"}</span>
+              <span className="mr-2 text-slate-500">{balance > 0 ? (direction === "received" ? "بدهکار است." : "بدهکاریم.") : balance < 0 ? (direction === "received" ? "بستانکار است." : "بستانکاریم.") : "تسویه است."}</span>
             </div>;
           })()}
           <label className="text-xs font-semibold text-slate-600">ارتباط با سفارش (اختیاری)<select value={orderId} onChange={e => setOrderId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">بدون اتصال به سفارش</option>{eligibleOrders.map(o => <option key={o.id} value={o.id}>{o.order_number} · {money(Number(o.total))} تومان</option>)}</select></label>
