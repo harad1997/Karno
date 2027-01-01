@@ -293,7 +293,7 @@ export default function OrdersPage() {
         .eq("order_id", order.id).order("created_at", { ascending: true }),
       supabase.from("attachments").select("id, file_name, storage_key, content_type, file_size_bytes, created_at, document_type")
         .eq("order_id", order.id).order("created_at", { ascending: false }),
-      supabase.from("payments").select("id, amount, paid_at, payment_method, bank_name, tracking_number, cheque_sayad_number, notes")
+      supabase.from("payments").select("id, amount, paid_at, payment_method, bank_name, tracking_number, cheque_sayad_number, cheque_due_date, notes")
         .eq("workspace_id", workspaceId).eq("order_id", order.id).eq("direction", "received").order("paid_at", { ascending: true }),
     ]);
     if (linesResult.error) setError("نمایش جزئیات سفارش انجام نشد: " + linesResult.error.message);
