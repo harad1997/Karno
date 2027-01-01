@@ -299,7 +299,7 @@ export default function PurchasesPage() {
         .eq("order_id", order.id).order("created_at", { ascending: true }),
       supabase.from("stock_movements").select("item_id, quantity")
         .eq("workspace_id", workspaceId).eq("order_id", order.id).eq("movement_type", "receipt"),
-      supabase.from("payments").select("id, amount, paid_at, payment_method, bank_name, tracking_number, cheque_sayad_number, notes")
+      supabase.from("payments").select("id, amount, paid_at, payment_method, bank_name, tracking_number, cheque_sayad_number, cheque_due_date, notes")
         .eq("workspace_id", workspaceId).eq("order_id", order.id).eq("direction", "paid").order("paid_at", { ascending: true }),
     ]);
     if (linesError || movementError || paymentError) {
