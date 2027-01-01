@@ -7,7 +7,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Contact = { id: string; name: string; phone: string | null; address: string | null; is_customer: boolean; is_supplier: boolean };
 type Order = { id: string; order_number: string; order_type: "sale" | "purchase"; total: number; order_date: string; created_at: string; notes: string | null };
-type Payment = { id: string; order_id: string | null; direction: "received" | "paid"; amount: number; payment_method: string; paid_at: string; created_at: string; bank_name: string | null; tracking_number: string | null; cheque_sayad_number: string | null; notes: string | null };
+type Payment = { id: string; order_id: string | null; direction: "received" | "paid"; amount: number; payment_method: string; paid_at: string; created_at: string; bank_name: string | null; tracking_number: string | null; cheque_sayad_number: string | null; cheque_due_date: string | null; notes: string | null };
 type Entry = { id: string; date: string; registeredAt: string; title: string; detail: string; debit: number; credit: number };
 
 const money = (value: number) => new Intl.NumberFormat("fa-IR").format(Math.round(value || 0));
@@ -74,7 +74,7 @@ export default function ContactStatementPage() {
     const [contactResult, orderResult, paymentResult] = await Promise.all([
       supabase.from("contacts").select("id,name,phone,address,is_customer,is_supplier").eq("id", contactId).eq("workspace_id", currentWorkspace).maybeSingle(),
       supabase.from("orders").select("id,order_number,order_type,total,order_date,created_at,notes").eq("workspace_id", currentWorkspace).eq("contact_id", contactId).order("order_date"),
-      supabase.from("payments").select("id,order_id,direction,amount,payment_method,paid_at,created_at,bank_name,tracking_number,cheque_sayad_number,notes").eq("workspace_id", currentWorkspace).eq("contact_id", contactId).order("paid_at"),
+      supabase.from("payments").select("id,order_id,direction,amount,payment_method,paid_at,created_at,bank_name,tracking_number,cheque_sayad_number,cheque_due_date,notes").eq("workspace_id", currentWorkspace).eq("contact_id", contactId).order("paid_at"),
     ]);
     if (contactResult.error || orderResult.error || paymentResult.error) { setError("دریافت صورتحساب انجام نشد: " + (contactResult.error?.message || orderResult.error?.message || paymentResult.error?.message)); setLoading(false); return; }
     if (!contactResult.data) { setError("این شخص در فهرست مشتریان یا فروشندگان این کارگاه پیدا نشد."); setLoading(false); return; }
@@ -92,7 +92,7 @@ export default function ContactStatementPage() {
     }));
     payments.filter(p => p.direction === (isCustomer ? "received" : "paid")).forEach(p => rows.push({
       id: "payment-" + p.id, date: p.paid_at.slice(0,10), registeredAt: p.created_at, title: isCustomer ? "دریافت وجه" : "پرداخت وجه",
-      detail: [methodLabel(p.payment_method), p.bank_name, p.tracking_number ? "پیگیری " + p.tracking_number : "", p.cheque_sayad_number ? "صیاد " + p.cheque_sayad_number : "", p.notes].filter(Boolean).join(" · "),
+      detail: [methodLabel(p.payment_method), p.bank_name, p.tracking_number ? "پیگیری " + p.tracking_number : "", p.cheque_sayad_number ? "صیاد " + p.cheque_sayad_number : "", p.cheque_due_date ? "سررسید چک " + dateLabel(p.cheque_due_date) : "", p.notes].filter(Boolean).join(" · "),
       debit: 0, credit: Number(p.amount),
     }));
     return rows.sort((a,b) => a.date.localeCompare(b.date) || a.registeredAt.localeCompare(b.registeredAt) || a.id.localeCompare(b.id));
