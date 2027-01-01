@@ -18,6 +18,7 @@ type PurchaseLine = {
   unitPrice: string;
 };
 type ReceiptDraft = { itemId: string; name: string; unit: string; ordered: number; received: number; quantity: string };
+type PurchasePayment = { id: string; amount: number; paid_at: string; payment_method: string; bank_name: string | null; tracking_number: string | null; cheque_sayad_number: string | null; notes: string | null };
 type Purchase = {
   id: string;
   order_number: string;
@@ -190,6 +191,7 @@ export default function PurchasesPage() {
   const [viewingPurchase, setViewingPurchase] = useState<Purchase | null>(null);
   const [viewingLines, setViewingLines] = useState<Array<{description:string;quantity:number;unit:string;width_mm:number|null;height_mm:number|null;unit_price:number;line_total:number}>>([]);
   const [viewingReceiptSummary, setViewingReceiptSummary] = useState<Array<{itemId:string;description:string;unit:string;ordered:number;received:number}>>([]);
+  const [viewingPayments, setViewingPayments] = useState<PurchasePayment[]>([]);
   const [viewLoading, setViewLoading] = useState(false);
   const purchaseInvoiceRef = useRef<HTMLDivElement>(null);
   const [imageSaving, setImageSaving] = useState(false);
@@ -289,17 +291,21 @@ export default function PurchasesPage() {
     setViewingPurchase(order);
     setViewingLines([]);
     setViewingReceiptSummary([]);
+    setViewingPayments([]);
     setViewLoading(true);
-    const [{ data: linesData, error: linesError }, { data: movements, error: movementError }] = await Promise.all([
+    const [{ data: linesData, error: linesError }, { data: movements, error: movementError }, { data: paymentRows, error: paymentError }] = await Promise.all([
       supabase.from("order_lines")
         .select("item_id, description, quantity, unit, width_mm, height_mm, unit_price, line_total")
         .eq("order_id", order.id).order("created_at", { ascending: true }),
       supabase.from("stock_movements").select("item_id, quantity")
         .eq("workspace_id", workspaceId).eq("order_id", order.id).eq("movement_type", "receipt"),
+      supabase.from("payments").select("id, amount, paid_at, payment_method, bank_name, tracking_number, cheque_sayad_number, notes")
+        .eq("workspace_id", workspaceId).eq("order_id", order.id).eq("direction", "paid").order("paid_at", { ascending: true }),
     ]);
-    if (linesError || movementError) {
-      setError("نمایش جزئیات سفارش خرید انجام نشد: " + (linesError?.message ?? movementError?.message ?? "خطای نامشخص"));
+    if (linesError || movementError || paymentError) {
+      setError("نمایش جزئیات سفارش خرید انجام نشد: " + (linesError?.message ?? movementError?.message ?? paymentError?.message ?? "خطای نامشخص"));
     } else {
+      setViewingPayments((paymentRows ?? []).map((payment) => ({ ...payment, amount: Number(payment.amount) })) as PurchasePayment[]);
       setViewingLines((linesData ?? []) as typeof viewingLines);
       const grouped = new Map<string, {itemId:string;description:string;unit:string;ordered:number;received:number}>();
       for (const line of linesData ?? []) {
@@ -717,7 +723,22 @@ export default function PurchasesPage() {
                     </table>
                   </div>
                 </section>}
-                <div className="mt-4 flex justify-end"><div className="min-w-52 rounded-lg border-2 border-[#173452] px-4 py-3 text-left"><div className="text-xs text-slate-500">مبلغ کل خرید</div><div className="mt-1 text-lg font-black text-[#173452]">{money(viewingPurchase.total)} تومان</div></div></div>
+                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="rounded-lg border-2 border-[#173452] px-4 py-3"><div className="text-xs text-slate-500">مبلغ کل فاکتور</div><div className="mt-1 text-lg font-black text-[#173452]">{money(viewingPurchase.total)} تومان</div></div>
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3"><div className="text-xs text-emerald-700">مجموع پرداخت‌شده</div><div className="mt-1 text-lg font-black text-emerald-800">{money(viewingPayments.reduce((sum, payment) => sum + payment.amount, 0))} تومان</div></div>
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3"><div className="text-xs text-amber-700">مانده قابل پرداخت</div><div className="mt-1 text-lg font-black text-amber-800">{money(Math.max(0, viewingPurchase.total - viewingPayments.reduce((sum, payment) => sum + payment.amount, 0)))} تومان</div></div>
+                </div>
+                <section className="mt-5 rounded-lg border border-slate-200 p-3">
+                  <h3 className="mb-3 text-sm font-black text-[#173452]">پرداخت‌های مربوط به این فاکتور</h3>
+                  {viewLoading ? <p className="py-4 text-center text-xs text-slate-400">در حال دریافت پرداخت‌ها...</p> : viewingPayments.length === 0 ? <p className="py-4 text-center text-xs text-slate-400">هنوز پرداختی برای این سفارش ثبت نشده است.</p> : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[620px] border-collapse text-right text-xs">
+                        <thead><tr className="bg-[#173452] text-white"><th className="border border-slate-300 px-2 py-2">ردیف</th><th className="border border-slate-300 px-2 py-2">تاریخ</th><th className="border border-slate-300 px-2 py-2">مبلغ (تومان)</th><th className="border border-slate-300 px-2 py-2">روش پرداخت</th><th className="border border-slate-300 px-2 py-2">بانک</th><th className="border border-slate-300 px-2 py-2">شماره پیگیری / صیاد</th><th className="border border-slate-300 px-2 py-2">توضیحات</th></tr></thead>
+                        <tbody>{viewingPayments.map((payment, index) => <tr key={payment.id}><td className="border border-slate-200 px-2 py-2 text-center">{(index + 1).toLocaleString("fa-IR")}</td><td className="border border-slate-200 px-2 py-2 whitespace-nowrap">{solarDate(payment.paid_at.slice(0, 10))}</td><td className="border border-slate-200 px-2 py-2 whitespace-nowrap font-bold">{money(payment.amount)}</td><td className="border border-slate-200 px-2 py-2">{({ cash: "نقدی", bank_transfer: "واریز بانکی", card: "کارت‌خوان", cheque: "چک", other: "سایر" } as Record<string, string>)[payment.payment_method] ?? payment.payment_method}</td><td className="border border-slate-200 px-2 py-2">{payment.bank_name || "—"}</td><td className="border border-slate-200 px-2 py-2">{[payment.tracking_number ? "پیگیری: " + payment.tracking_number : "", payment.cheque_sayad_number ? "صیاد: " + payment.cheque_sayad_number : ""].filter(Boolean).join(" · ") || "—"}</td><td className="border border-slate-200 px-2 py-2">{payment.notes || "—"}</td></tr>)}</tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
                 {viewingPurchase.notes && <div className="mt-4 rounded-lg border border-slate-200 p-3 text-xs leading-6"><b>توضیحات: </b>{viewingPurchase.notes}</div>}
                 <div className="mt-8 grid grid-cols-2 gap-8 border-t border-slate-200 pt-4 text-center text-xs text-slate-500"><div>مهر و امضای کارگاه</div><div>امضای فروشنده</div></div>
                 <div className="mt-5 text-center text-[10px] text-slate-400">تولیدی درب و پنجره دوجداره UPVC اطلس · بندرعباس، حسن لنگی</div>
