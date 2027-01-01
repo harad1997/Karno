@@ -356,7 +356,7 @@ export default function FinancePage() {
             const person = contactMap.get(id);
             const received = personPayments.filter(p => p.direction === "received").reduce((sum,p) => sum + Number(p.amount), 0);
             const paid = personPayments.filter(p => p.direction === "paid").reduce((sum,p) => sum + Number(p.amount), 0);
-            return <button key={id} type="button" onClick={() => { setViewingContactId(id); setViewing(null); }} className="flex w-full flex-wrap items-center justify-between gap-3 py-4 text-right hover:bg-slate-50">
+            return <button key={id} type="button" onClick={() => { window.location.href = "/finance/statement/" + id; }} className="flex w-full flex-wrap items-center justify-between gap-3 py-4 text-right hover:bg-slate-50">
               <span className="min-w-0"><b className="block text-sm text-[#173452]">{person?.name ?? "شخص حذف‌شده"}</b><span className="mt-1 block text-[10px] text-slate-400">{personPayments.length.toLocaleString("fa-IR")} تراکنش ثبت‌شده</span></span>
               <span className="flex flex-wrap items-center gap-3 text-[11px]"><span className="text-emerald-700">دریافت: {money(received)} تومان</span><span className="text-amber-700">پرداخت: {money(paid)} تومان</span><b className="text-blue-700">مشاهده گردش حساب ←</b></span>
             </button>;
