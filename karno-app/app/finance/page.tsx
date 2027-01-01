@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { getActiveWorkspaceMembership } from "@/lib/workspace-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Contact = { id: string; name: string; phone: string | null; is_customer: boolean; is_supplier: boolean };
@@ -138,7 +139,7 @@ export default function FinancePage() {
     if (!supabase) { setError("اتصال پایگاه داده تنظیم نشده است."); setLoading(false); return; }
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) { setError("برای مشاهده امور مالی ابتدا وارد حساب کاربری شو."); setLoading(false); return; }
-    const { data: memberships, error: memberError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", userData.user.id).limit(1);
+    const { data: memberships, error: memberError } = await getActiveWorkspaceMembership(supabase, userData.user.id);
     if (memberError || !memberships?.[0]?.workspace_id) { setError("اطلاعات کارگاه دریافت نشد: " + (memberError?.message ?? "کارگاهی برای این حساب پیدا نشد.")); setLoading(false); return; }
     const currentWorkspace = memberships[0].workspace_id; setWorkspaceId(currentWorkspace);
     const [contactResult, orderResult, paymentResult, installmentResult] = await Promise.all([
