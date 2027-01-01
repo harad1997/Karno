@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { getActiveWorkspaceMembership } from "@/lib/workspace-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type PriceRow = { component_type: "profile" | "glass" | "hardware"; component_key: string; variant: string; unit: string; price: string };
@@ -39,7 +40,7 @@ export default function ComponentPricesPage() {
     if (!supabase) { setError("اتصال پایگاه داده در دسترس نیست."); setLoading(false); return; }
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) { setError("ابتدا وارد حساب کاربری شو."); setLoading(false); return; }
-    const { data: membership, error: membershipError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", auth.user.id).limit(1);
+    const { data: membership, error: membershipError } = await getActiveWorkspaceMembership(supabase, auth.user.id);
     const wid = membership?.[0]?.workspace_id;
     if (membershipError || !wid) { setError("اطلاعات کارگاه پیدا نشد."); setLoading(false); return; }
     setWorkspaceId(wid);
