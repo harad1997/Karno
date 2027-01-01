@@ -1,26 +1,56 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+:root { --background: #f3f5f9; --foreground: #26364b; }
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
+body { background: var(--background); color: var(--foreground); font-family: "Vazirmatn", sans-serif; }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* Karno workspace themes */
+html[data-karno-theme="light"] { --background:#f3f5f9; --foreground:#26364b; color-scheme:light; }
+html[data-karno-theme="dark"] { --background:#111b29; --foreground:#e5edf7; color-scheme:dark; }
+html[data-karno-theme="cream"] { --background:#f3ead9; --foreground:#514332; color-scheme:light; }
+html[data-karno-theme="turquoise"] { --background:#dff5f1; --foreground:#174b4b; color-scheme:light; }
+html[data-karno-theme="dark"] body,
+html[data-karno-theme="cream"] body,
+html[data-karno-theme="turquoise"] body { background:var(--background); color:var(--foreground); }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-   font-family: "Vazirmatn", sans-serif;
-}
+html[data-karno-theme="dark"] main:not([data-login-screen]) { background-color:#111b29 !important; color:#e5edf7 !important; }
+html[data-karno-theme="dark"] main:not([data-login-screen]) article,
+html[data-karno-theme="dark"] main:not([data-login-screen]) section,
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-white"] { background-color:#1d2a3a !important; border-color:#344457 !important; color:#e5edf7; }
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-[#f3f5f9]"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-slate-50"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-slate-100"] { background-color:#263548 !important; }
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-slate-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-[#26364b]"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="text-[#173452]"] { color:#c2cede !important; }
+html[data-karno-theme="dark"] main:not([data-login-screen]) input,
+html[data-karno-theme="dark"] main:not([data-login-screen]) select,
+html[data-karno-theme="dark"] main:not([data-login-screen]) textarea { background:#172536 !important; color:#f1f5f9 !important; border-color:#46566a !important; }
+
+html[data-karno-theme="cream"] main:not([data-login-screen]) { background-color:#f3ead9 !important; color:#514332 !important; }
+html[data-karno-theme="cream"] main:not([data-login-screen]) article,
+html[data-karno-theme="cream"] main:not([data-login-screen]) section,
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="bg-white"] { background-color:#fffaf0 !important; border-color:#e4d6bd !important; color:#514332; }
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="bg-[#f3f5f9]"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="bg-slate-50"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="bg-slate-100"] { background-color:#eee3cf !important; }
+
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) { background-color:#dff5f1 !important; color:#174b4b !important; }
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) article,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) section,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="bg-white"] { background-color:#f3fffd !important; border-color:#b9e2dc !important; color:#174b4b; }
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="bg-[#f3f5f9]"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="bg-slate-50"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="bg-slate-100"] { background-color:#ccefeb !important; }
+
+/* Login screen has its own independent preference */
+main[data-login-screen][data-login-theme="dark"] { background:#111b29 !important; color:#e5edf7 !important; }
+main[data-login-screen][data-login-theme="dark"] section { background:#1d2a3a !important; border-color:#344457 !important; color:#e5edf7 !important; }
+main[data-login-screen][data-login-theme="dark"] input { background:#172536 !important; border-color:#46566a !important; color:#fff !important; }
+main[data-login-screen][data-login-theme="dark"] [class*="text-slate-"] { color:#c2cede !important; }
+main[data-login-screen][data-login-theme="dark"] [class*="bg-slate-100"] { background:#263548 !important; }
