@@ -122,12 +122,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <header dir="rtl" className="bg-[#142b45] text-white shadow-sm print:hidden">
-        <div className="mx-auto flex min-h-[76px] max-w-[1500px] items-center justify-between px-4 py-3 sm:px-7">
-          <div className="flex items-center gap-3">
-            <img src="/karno-logo.svg" alt="لوگوی کارنو" className="h-14 w-14 shrink-0 object-contain" />
-            <div><div className="text-xl font-black tracking-tight">کارنو</div><div className="mt-1 text-xs text-slate-300">مدیریت هوشمند کسب‌وکار</div></div>
+        <div className="mx-auto flex min-h-[76px] max-w-[1500px] items-center gap-3 px-3 py-3 sm:gap-4 sm:px-7">
+          <MainNavigation />
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+            <img src="/karno-logo.svg" alt="لوگوی کارنو" className="h-12 w-12 shrink-0 object-contain sm:h-14 sm:w-14" />
+            <div className="min-w-0"><div className="text-xl font-black tracking-tight">کارنو</div><div className="mt-1 whitespace-nowrap text-[10px] text-slate-300 sm:text-xs">مدیریت هوشمند کسب‌وکار</div></div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <ThemePicker />
             <a
               href="/account"
@@ -149,7 +150,6 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                 <circle cx="12" cy="12" r="3.1" />
               </svg>
             </a>
-            <MainNavigation />
           </div>
         </div>
       </header>
