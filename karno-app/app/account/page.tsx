@@ -79,7 +79,7 @@ export default function AccountPage() {
       }, { onConflict: "endpoint" });
       if (saveError) throw saveError;
       setPushEnabled(true);
-      setPushMessage("اعلان‌های کارنو روی این دستگاه فعال شد. برای ارسال یادآوری‌های واقعی، اتصال زمان‌بندی ارسال اعلان در مرحله بعد تکمیل می‌شود.");
+      setPushMessage("اعلان‌های کارنو روی این دستگاه فعال شد. یادآوری چک‌های فردا، امروز و سررسید گذشته هر روز ساعت ۸ صبح به وقت ایران ارسال می‌شود.");
     } catch (e) {
       setPushError(e instanceof Error ? e.message : "فعال‌سازی اعلان انجام نشد.");
     } finally { setPushBusy(false); }
