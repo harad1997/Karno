@@ -133,7 +133,16 @@ export default function FinancePage() {
   const contactMap = useMemo(() => new Map(contacts.map(c => [c.id, c])), [contacts]);
   const orderMap = useMemo(() => new Map(orders.map(o => [o.id, o])), [orders]);
   const eligibleContacts = useMemo(() => contacts.filter(c => direction === "received" ? c.is_customer : c.is_supplier), [contacts, direction]);
-  const eligibleOrders = useMemo(() => orders.filter(o => o.contact_id === contactId && o.order_type === (direction === "received" ? "sale" : "purchase")), [orders, contactId, direction]);
+  const eligibleOrders = useMemo(() => orders
+    .filter(o => o.contact_id === contactId && o.order_type === (direction === "received" ? "sale" : "purchase"))
+    .map(o => {
+      const linkedPayments = payments
+        .filter(p => p.order_id === o.id && p.direction === direction)
+        .reduce((sum, p) => sum + Number(p.amount), 0);
+      return { ...o, remaining: Math.max(0, Number(o.total) - linkedPayments) };
+    })
+    .filter(o => o.remaining > 0 || (editing?.order_id === o.id)),
+    [orders, payments, contactId, direction, editing]);
   const salesTotal = orders.filter(o => o.order_type === "sale").reduce((s,o) => s + Number(o.total), 0);
   const purchaseTotal = orders.filter(o => o.order_type === "purchase").reduce((s,o) => s + Number(o.total), 0);
   const receivedTotal = payments.filter(p => p.direction === "received").reduce((s,p) => s + Number(p.amount), 0);
@@ -322,7 +331,7 @@ export default function FinancePage() {
               </span>
             </div>;
           })()}
-          <label className="text-xs font-semibold text-slate-600">ارتباط با سفارش (اختیاری)<select value={orderId} onChange={e => setOrderId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">بدون اتصال به سفارش</option>{eligibleOrders.map(o => <option key={o.id} value={o.id}>{o.order_number} · {money(Number(o.total))} تومان</option>)}</select></label>
+          <label className="text-xs font-semibold text-slate-600">ارتباط با سفارش (اختیاری)<select value={orderId} onChange={e => setOrderId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm"><option value="">بدون اتصال به سفارش</option>{eligibleOrders.map(o => <option key={o.id} value={o.id}>{o.order_number} · مانده: {money(o.remaining)} تومان</option>)}</select></label>
           <label className="text-xs font-semibold text-slate-600">مبلغ (تومان)<input required type="text" inputMode="numeric" dir="ltr" autoComplete="off" value={amount} onChange={e => setAmount(formatMoneyInput(e.target.value))} placeholder="مثلاً 15,000,000" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-left text-sm" /></label>
           <label className="text-xs font-semibold text-slate-600">روش پرداخت<select value={method} onChange={e => setMethod(e.target.value as Payment["payment_method"])} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">{methods.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select></label>
           <label className="text-xs font-semibold text-slate-600">تاریخ تراکنش<JalaliDatePicker value={paidAt} onChange={setPaidAt}/></label>
