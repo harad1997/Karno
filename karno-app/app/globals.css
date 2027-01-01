@@ -254,3 +254,32 @@ html[data-karno-theme="cream"] main:not([data-login-screen]) :focus-visible,
 html[data-karno-theme="turquoise"] main:not([data-login-screen]) :focus-visible {
   outline-color: #60a5fa;
 }
+
+
+/* Workspace date/workshop subheader follows the selected theme too. */
+html[data-karno-theme="dark"] .karno-subheader {
+  background: #1b2a3c !important;
+  border-color: #3b4d63 !important;
+  color: #dce7f4 !important;
+}
+html[data-karno-theme="dark"] .karno-subheader [class*="text-slate-"],
+html[data-karno-theme="dark"] .karno-subheader [class*="text-[#"] { color: #dce7f4 !important; }
+html[data-karno-theme="dark"] .karno-subheader [class*="bg-blue-50"] { background: #203b59 !important; }
+html[data-karno-theme="dark"] .karno-subheader [class*="text-blue-"] { color: #9bc8ff !important; }
+
+html[data-karno-theme="cream"] .karno-subheader {
+  background: #fffaf0 !important;
+  border-color: #e4d6bd !important;
+  color: #514332 !important;
+}
+html[data-karno-theme="cream"] .karno-subheader [class*="text-slate-"],
+html[data-karno-theme="cream"] .karno-subheader [class*="text-[#"] { color: #65543e !important; }
+
+html[data-karno-theme="turquoise"] .karno-subheader {
+  background: #f3fffd !important;
+  border-color: #b9e2dc !important;
+  color: #174b4b !important;
+}
+html[data-karno-theme="turquoise"] .karno-subheader [class*="text-slate-"],
+html[data-karno-theme="turquoise"] .karno-subheader [class*="text-[#"] { color: #285d5b !important; }
+html[data-karno-theme="turquoise"] .karno-subheader [class*="bg-blue-50"] { background: #ccefeb !important; }
