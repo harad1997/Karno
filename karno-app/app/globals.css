@@ -283,3 +283,104 @@ html[data-karno-theme="turquoise"] .karno-subheader {
 html[data-karno-theme="turquoise"] .karno-subheader [class*="text-slate-"],
 html[data-karno-theme="turquoise"] .karno-subheader [class*="text-[#"] { color: #285d5b !important; }
 html[data-karno-theme="turquoise"] .karno-subheader [class*="bg-blue-50"] { background: #ccefeb !important; }
+
+
+/* Final component-level contrast pass for every workspace theme:
+   cards, panels, form controls, buttons, table rows and separators. */
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="border-"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) hr,
+html[data-karno-theme="dark"] main:not([data-login-screen]) table,
+html[data-karno-theme="dark"] main:not([data-login-screen]) th,
+html[data-karno-theme="dark"] main:not([data-login-screen]) td {
+  border-color: #465a72 !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="divide-y"] > :not([hidden]) ~ :not([hidden]) {
+  border-top-color: #465a72 !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) tbody tr {
+  border-bottom: 1px solid #465a72 !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) tbody tr:nth-child(even) {
+  background-color: #223247 !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) tbody tr:hover {
+  background-color: #30445c !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) button:not([class*="bg-"]),
+html[data-karno-theme="dark"] main:not([data-login-screen]) [role="button"]:not([class*="bg-"]) {
+  color: #e8f1fb !important;
+  border-color: #52677f !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-white"] button,
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-slate-50"] button {
+  color: #e8f1fb !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-slate-200"],
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="bg-gray-100"] {
+  background-color: #34485f !important;
+}
+html[data-karno-theme="dark"] main:not([data-login-screen]) [class*="placeholder:"]::placeholder {
+  color: #aebed0 !important;
+}
+
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="border-"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) hr,
+html[data-karno-theme="cream"] main:not([data-login-screen]) table,
+html[data-karno-theme="cream"] main:not([data-login-screen]) th,
+html[data-karno-theme="cream"] main:not([data-login-screen]) td {
+  border-color: #d3c3a8 !important;
+}
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="divide-y"] > :not([hidden]) ~ :not([hidden]),
+html[data-karno-theme="cream"] main:not([data-login-screen]) tbody tr {
+  border-bottom: 1px solid #d3c3a8 !important;
+}
+html[data-karno-theme="cream"] main:not([data-login-screen]) tbody tr:nth-child(even) {
+  background-color: #f5eddf !important;
+}
+html[data-karno-theme="cream"] main:not([data-login-screen]) tbody tr:hover {
+  background-color: #eaddc7 !important;
+}
+html[data-karno-theme="cream"] main:not([data-login-screen]) button:not([class*="bg-"]),
+html[data-karno-theme="cream"] main:not([data-login-screen]) [role="button"]:not([class*="bg-"]) {
+  color: #514332 !important;
+  border-color: #cdbd9f !important;
+}
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="bg-slate-200"],
+html[data-karno-theme="cream"] main:not([data-login-screen]) [class*="bg-gray-100"] {
+  background-color: #e8dcc8 !important;
+}
+
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="border-"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) hr,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) table,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) th,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) td {
+  border-color: #a8d4cd !important;
+}
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="divide-y"] > :not([hidden]) ~ :not([hidden]),
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) tbody tr {
+  border-bottom: 1px solid #a8d4cd !important;
+}
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) tbody tr:nth-child(even) {
+  background-color: #e5f6f2 !important;
+}
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) tbody tr:hover {
+  background-color: #c9eae4 !important;
+}
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) button:not([class*="bg-"]),
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [role="button"]:not([class*="bg-"]) {
+  color: #174b4b !important;
+  border-color: #9bcfc8 !important;
+}
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="bg-slate-200"],
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [class*="bg-gray-100"] {
+  background-color: #c4e5df !important;
+}
+
+/* Make interactive controls visibly interactive in all themes. */
+html[data-karno-theme="dark"] main:not([data-login-screen]) button:hover,
+html[data-karno-theme="dark"] main:not([data-login-screen]) [role="button"]:hover { filter: brightness(1.13); }
+html[data-karno-theme="cream"] main:not([data-login-screen]) button:hover,
+html[data-karno-theme="cream"] main:not([data-login-screen]) [role="button"]:hover { filter: brightness(.96); }
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) button:hover,
+html[data-karno-theme="turquoise"] main:not([data-login-screen]) [role="button"]:hover { filter: brightness(.96); }
