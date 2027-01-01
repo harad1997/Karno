@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 export type KarnoTheme = "light" | "dark" | "cream" | "turquoise";
 export const themeNames: Record<KarnoTheme, string> = {
   light: "روشن", dark: "تاریک", cream: "کرمی", turquoise: "فیروزه‌ای",
 };
 
-export default function ThemeProvider({ children }: { children: React.ReactNode }) {
+export default function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<KarnoTheme>("light");
   useEffect(() => {
     const saved = localStorage.getItem("karno-app-theme") as KarnoTheme | null;
