@@ -349,16 +349,19 @@ export default function FinancePage() {
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-black text-[#173452]">فهرست حساب مشتریان و فروشندگان</h2><p className="mt-1 text-[11px] text-slate-400">هر شخص فقط یک‌بار نمایش داده می‌شود؛ برای دیدن گردش حساب روی نام او بزن.</p></div><input value={search} onChange={e => setSearch(e.target.value)} placeholder="جست‌وجوی نام، سفارش یا شماره پیگیری..." className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs sm:max-w-xs"/></div>
         <div className="mt-3 flex flex-wrap gap-2">{[{v:"all",l:"همه"},{v:"received",l:"دریافت‌ها"},{v:"paid",l:"پرداخت‌ها"}].map(x => <button key={x.v} type="button" onClick={() => setFilter(x.v)} className={"rounded-lg px-4 py-2 text-xs font-semibold " + (filter === x.v ? "bg-[#173452] text-white" : "bg-slate-100 text-slate-600")}>{x.l}</button>)}</div>
         {loading ? <p className="py-10 text-center text-xs text-slate-400">در حال دریافت اطلاعات مالی...</p> : (() => {
-          const grouped = new Map<string, Payment[]>();
+          const grouped = new Map<string, Payment[]>(contacts.filter(c => orders.some(o => o.contact_id === c.id)).map(c => [c.id, []]));
           filteredPayments.forEach(p => { if (!p.contact_id) return; const list = grouped.get(p.contact_id) ?? []; list.push(p); grouped.set(p.contact_id, list); });
           const rows = [...grouped.entries()].sort((a,b) => (contactMap.get(a[0])?.name ?? "").localeCompare(contactMap.get(b[0])?.name ?? "", "fa"));
           return rows.length === 0 ? <p className="py-10 text-center text-xs text-slate-400">تراکنشی برای نمایش وجود ندارد.</p> : <div className="mt-3 divide-y divide-slate-100">{rows.map(([id, personPayments]) => {
             const person = contactMap.get(id);
+            const personOrders = orders.filter(o => o.contact_id === id && o.order_type === (person?.is_customer ? "sale" : "purchase"));
+            const orderTotal = personOrders.reduce((sum,o) => sum + Number(o.total), 0);
             const received = personPayments.filter(p => p.direction === "received").reduce((sum,p) => sum + Number(p.amount), 0);
             const paid = personPayments.filter(p => p.direction === "paid").reduce((sum,p) => sum + Number(p.amount), 0);
+            const balance = orderTotal - (person?.is_customer ? received : paid);
             return <button key={id} type="button" onClick={() => { window.location.href = "/finance/statement/" + id; }} className="flex w-full flex-wrap items-center justify-between gap-3 py-4 text-right hover:bg-slate-50">
-              <span className="min-w-0"><b className="block text-sm text-[#173452]">{person?.name ?? "شخص حذف‌شده"}</b><span className="mt-1 block text-[10px] text-slate-400">{personPayments.length.toLocaleString("fa-IR")} تراکنش ثبت‌شده</span></span>
-              <span className="flex flex-wrap items-center gap-3 text-[11px]"><span className="text-emerald-700">دریافت: {money(received)} تومان</span><span className="text-amber-700">پرداخت: {money(paid)} تومان</span><b className="text-blue-700">مشاهده گردش حساب ←</b></span>
+              <span className="min-w-0"><b className="block text-sm text-[#173452]">{person?.name ?? "شخص حذف‌شده"}</b><span className="mt-1 block text-[10px] text-slate-400">{personOrders.length.toLocaleString("fa-IR")} سفارش · {personPayments.length.toLocaleString("fa-IR")} تراکنش مالی</span></span>
+              <span className="flex flex-wrap items-center gap-3 text-[11px]"><span className="text-violet-700">سفارش‌ها: {money(orderTotal)} تومان</span><span className="text-emerald-700">دریافت: {money(received)} تومان</span><span className="text-amber-700">پرداخت: {money(paid)} تومان</span><b className={balance > 0 ? "text-amber-700" : "text-emerald-700"}>مانده: {money(Math.abs(balance))} تومان</b><b className="text-blue-700">مشاهده گردش حساب ←</b></span>
             </button>;
           })}</div>;
         })()}
