@@ -57,9 +57,9 @@ export default function AccountPage() {
       if (permission !== "granted") throw new Error(permission === "denied" ? "اجازه اعلان برای کارنو در مرورگر مسدود شده است. از تنظیمات سایت، اعلان‌ها را مجاز کن." : "برای فعال‌سازی باید اجازه نمایش اعلان را بدهی.");
       const { data: userData, error: userError } = await supabase.auth.getUser();
       if (userError || !userData.user) throw new Error("ابتدا دوباره وارد حساب کارنو شو.");
-      const { data: membership, error: membershipError } = await supabase
-        .from("workspace_members").select("workspace_id").eq("user_id", userData.user.id).limit(1).maybeSingle();
-      if (membershipError || !membership?.workspace_id) throw new Error("کارگاه متصل به حساب پیدا نشد.");
+      const { data: memberships, error: membershipError } = await getActiveWorkspaceMembership(supabase, userData.user.id);
+      const membership = memberships?.[0];
+      if (membershipError || !membership?.workspace_id) throw new Error("کارگاه فعال متصل به حساب پیدا نشد.");
       const registration = await navigator.serviceWorker.register("/sw.js");
       const subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({
         userVisibleOnly: true,
