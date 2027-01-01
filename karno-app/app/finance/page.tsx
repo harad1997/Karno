@@ -97,6 +97,7 @@ export default function FinancePage() {
   const [chequeStatusHistory, setChequeStatusHistory] = useState<ChequeStatusHistory[]>([]);
   const [chequeStatusNote, setChequeStatusNote] = useState("");
   const [chequeStatusSaving, setChequeStatusSaving] = useState(false);
+  const [showAllCheques, setShowAllCheques] = useState(false);
   const [viewingContactId, setViewingContactId] = useState<string | null>(null);
   const [paymentAttachments, setPaymentAttachments] = useState<PaymentAttachment[]>([]);
   const [paymentAttachmentsLoading, setPaymentAttachmentsLoading] = useState(false);
@@ -160,6 +161,7 @@ export default function FinancePage() {
     .map(p => ({ ...p, dueDay: p.cheque_due_date!.slice(0, 10) }))
     .filter(p => p.dueDay <= localTomorrow)
     .sort((a, b) => a.dueDay.localeCompare(b.dueDay));
+  const allCheques = payments.filter(p => p.payment_method === "cheque").sort((a, b) => (b.cheque_due_date ?? b.paid_at).localeCompare(a.cheque_due_date ?? a.paid_at));
   const overdueCheques = chequeReminders.filter(p => p.dueDay < localToday);
   const todayCheques = chequeReminders.filter(p => p.dueDay === localToday);
   const tomorrowCheques = chequeReminders.filter(p => p.dueDay === localTomorrow);
@@ -362,17 +364,21 @@ export default function FinancePage() {
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-black text-[#173452]">مالی و حسابداری</h1><p className="mt-2 text-xs text-slate-500">ثبت دریافت‌ها و پرداخت‌ها و پیگیری مانده حساب‌ها</p></div><button type="button" onClick={() => { if (showForm) { setShowForm(false); resetForm(); } else { resetForm(); setShowForm(true); } setError(""); setMessage(""); }} className="rounded-xl bg-[#2871ca] px-4 py-3 text-xs font-bold text-white">{showForm ? "بستن فرم" : "+ ثبت دریافت / پرداخت"}</button></div>
       {error && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</div>}
       {message && <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">{message}</div>}
-      <section className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm sm:p-5">
+      <section className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h2 className="text-sm font-black text-[#173452]">یادآوری چک‌ها</h2><p className="mt-1 text-[10px] text-slate-500">چک‌های در انتظار وصول یا پاس شدن؛ با انتخاب هر مورد، جزئیات و وضعیت آن باز می‌شود.</p></div>
-          <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold text-amber-800">{chequeReminders.length.toLocaleString("fa-IR")} چک نیازمند پیگیری</span>
+          <div className="flex items-center gap-2"><h2 className="text-sm font-black text-[#173452]">یادآوری چک‌ها</h2><span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800">{chequeReminders.length.toLocaleString("fa-IR")} نیازمند پیگیری</span></div>
+          <button type="button" onClick={() => setShowAllCheques(v => !v)} className="rounded-lg border border-[#173452]/20 bg-white px-3 py-1.5 text-[11px] font-bold text-[#173452]">{showAllCheques ? "بستن فهرست چک‌ها" : "همه چک‌ها"} ({allCheques.length.toLocaleString("fa-IR")})</button>
         </div>
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
-          {[{ title: "سررسید گذشته", items: overdueCheques, tone: "border-red-200 bg-red-50 text-red-800", empty: "چک عقب‌افتاده‌ای نیست" }, { title: "سررسید امروز", items: todayCheques, tone: "border-amber-200 bg-white text-amber-800", empty: "چکی برای امروز نیست" }, { title: "سررسید فردا", items: tomorrowCheques, tone: "border-blue-200 bg-blue-50 text-blue-800", empty: "چکی برای فردا نیست" }].map(group => <div key={group.title} className={"rounded-xl border p-3 " + group.tone}>
-            <div className="flex items-center justify-between gap-2"><b className="text-xs">{group.title}</b><span className="text-[10px] font-bold">{group.items.length.toLocaleString("fa-IR")}</span></div>
-            {group.items.length ? <div className="mt-2 space-y-1.5">{group.items.map(p => <button key={p.id} type="button" onClick={() => void openPayment(p)} className="flex w-full items-center justify-between gap-2 rounded-lg border border-current/10 bg-white/80 px-2.5 py-2 text-right text-[10px] hover:bg-white"><span className="min-w-0"><b className="block truncate">{p.contact_id ? contactMap.get(p.contact_id)?.name ?? "طرف حساب" : "بدون طرف حساب"}</b><span className="mt-0.5 block opacity-75">{p.direction === "received" ? "چک دریافتی" : "چک پرداختی"} · {solarDate(p.dueDay)}</span></span><b className="shrink-0">{money(Number(p.amount))} تومان</b></button>)}</div> : <p className="mt-3 text-[10px] opacity-70">{group.empty}</p>}
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          {[{ title: "سررسید گذشته", items: overdueCheques, tone: "border-red-200 bg-red-50 text-red-800", empty: "چکی نیست" }, { title: "سررسید امروز", items: todayCheques, tone: "border-amber-200 bg-white text-amber-800", empty: "چکی نیست" }, { title: "سررسید فردا", items: tomorrowCheques, tone: "border-blue-200 bg-blue-50 text-blue-800", empty: "چکی نیست" }].map(group => <div key={group.title} className={"rounded-xl border p-2.5 " + group.tone}>
+            <div className="flex items-center justify-between gap-2"><b className="text-[11px]">{group.title}</b><span className="text-[10px] font-bold">{group.items.length.toLocaleString("fa-IR")}</span></div>
+            {group.items.length ? <div className="mt-1.5 space-y-1">{group.items.map(p => <button key={p.id} type="button" onClick={() => void openPayment(p)} className="flex w-full items-center justify-between gap-2 rounded-lg border border-current/10 bg-white/80 px-2 py-1.5 text-right text-[10px] hover:bg-white"><span className="min-w-0"><b className="block truncate">{p.contact_id ? contactMap.get(p.contact_id)?.name ?? "طرف حساب" : "بدون طرف حساب"}</b><span className="block opacity-75">{p.direction === "received" ? "دریافتی" : "پرداختی"} · {solarDate(p.dueDay)}</span></span><b className="shrink-0">{money(Number(p.amount))} تومان</b></button>)}</div> : <p className="mt-1.5 text-[10px] opacity-70">{group.empty}</p>}
           </div>)}
         </div>
+        {showAllCheques && <div className="mt-2 rounded-xl border border-slate-200 bg-white p-2.5">
+          <div className="mb-2 flex items-center justify-between"><b className="text-xs text-[#173452]">تمام چک‌های ثبت‌شده</b><span className="text-[10px] text-slate-500">دریافتی و پرداختی</span></div>
+          {allCheques.length ? <div className="max-h-72 space-y-1 overflow-y-auto">{allCheques.map(p => <button key={p.id} type="button" onClick={() => void openPayment(p)} className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-100 px-2.5 py-2 text-right text-[10px] hover:bg-slate-50"><span className="min-w-0 flex-1"><b className="block truncate text-[11px] text-slate-800">{p.contact_id ? contactMap.get(p.contact_id)?.name ?? "طرف حساب" : "بدون طرف حساب"}</b><span className="text-slate-500">{p.direction === "received" ? "چک دریافتی" : "چک پرداختی"} · سررسید: {p.cheque_due_date ? solarDate(p.cheque_due_date) : "ثبت نشده"}</span></span><span className="shrink-0 text-left"><b className="block text-slate-800">{money(Number(p.amount))} تومان</b><span className={p.cheque_status === "settled" ? "text-emerald-700" : p.cheque_status === "returned" ? "text-red-700" : "text-amber-700"}>{p.cheque_status === "settled" ? (p.direction === "received" ? "وصول‌شده" : "پاس‌شده") : p.cheque_status === "returned" ? "برگشتی" : "در انتظار"}</span></span></button>)}</div> : <p className="py-3 text-center text-xs text-slate-500">هنوز چکی ثبت نشده است.</p>}
+        </div>}
       </section>
       {showForm && <section className="mt-5 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="text-sm font-black text-[#173452]">{editing ? "ویرایش تراکنش مالی" : "ثبت تراکنش جدید"}</h2>
