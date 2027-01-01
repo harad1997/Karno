@@ -155,14 +155,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         </div>
       </header>
       <div dir="rtl" className="karno-subheader border-b border-slate-200 bg-white print:hidden">
-        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs sm:px-7">
-          <div className="flex items-center gap-3 text-slate-500">
-            <div className="flex flex-col gap-1">
-              <span className="font-semibold text-slate-600">{weekday}، {persianDate}</span>
-              <span className="text-[10px] text-slate-400">{gregorian}</span>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-slate-500">
+        <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-start gap-4 px-4 py-2.5 text-xs sm:px-7">
+          <div className="flex flex-wrap items-center gap-3 text-slate-500">
             <span>کارگاه من</span>
             <span className="text-slate-300">|</span>
             <div className="relative">
@@ -211,6 +205,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                   </a>
                 </div>
               )}
+            </div>
+            <span className="hidden h-8 border-r border-slate-200 sm:block" />
+            <div className="flex flex-col gap-1 text-slate-500">
+              <span className="font-semibold text-slate-600">{weekday}، {persianDate}</span>
+              <span className="text-[10px] text-slate-400">{gregorian}</span>
             </div>
           </div>
         </div>
