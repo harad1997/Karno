@@ -34,7 +34,7 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
 }).format(now);
 
   return (
-    <main dir="rtl" className="min-h-screen bg-[#f3f5f9] text-[#26364b]">
+    <main dir="rtl" className="karno-home-page min-h-screen bg-[#f3f5f9] text-[#26364b]">
       <div className="mx-auto max-w-[1500px] px-3 py-5 sm:px-6 sm:py-7 ">
         <section className="karno-home-heading mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
           <div>
@@ -47,9 +47,9 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
           </button>
         </section>
 
-        <section className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <section className="karno-home-stats mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {stats.map((item) => (
-            <article key={item.title} className="flex min-h-[104px] items-start justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm">
+            <article key={item.title} className="karno-home-stat flex min-h-[104px] items-start justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm">
               <div>
                 <div className="text-xs text-slate-500">{item.title}</div>
                 <div className="mt-3 flex flex-wrap items-baseline gap-1.5">
@@ -63,7 +63,7 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
           ))}
         </section>
 
-        <section className="mb-5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
+        <section className="karno-home-card mb-5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-black">آخرین سفارش‌ها</h2>
@@ -71,12 +71,12 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
             </div>
             <button className="text-[11px] font-semibold text-[#3977c4]">مشاهده همه</button>
           </div>
-          <div className="hidden grid-cols-[1fr_1.4fr_1fr_1.2fr_1fr] gap-3 border-b border-slate-100 pb-3 text-[10px] text-slate-400 sm:grid">
+          <div className="karno-home-table-head hidden grid-cols-[1fr_1.4fr_1fr_1.2fr_1fr] gap-3 border-b border-slate-100 pb-3 text-[10px] text-slate-400 sm:grid">
             <span>کد سفارش</span><span>مشتری و محصول</span><span>تاریخ</span><span>مبلغ کل</span><span>وضعیت</span>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="karno-home-order-list divide-y divide-slate-100">
             {orders.map((order) => (
-              <div key={order.id} className="grid grid-cols-2 gap-3 py-3 text-xs sm:grid-cols-[1fr_1.4fr_1fr_1.2fr_1fr] sm:items-center">
+              <div key={order.id} className="karno-home-order-row grid grid-cols-2 gap-3 py-3 text-xs sm:grid-cols-[1fr_1.4fr_1fr_1.2fr_1fr] sm:items-center">
                 <span className="font-semibold text-slate-600">{order.id}</span>
                 <div>
                   <div className="font-bold">{order.customer}</div>
@@ -103,7 +103,7 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
             </div>
             <span className="text-slate-400">•••</span>
           </div>
-          <div className="mt-4 rounded-lg bg-[#f6f8fc] p-4">
+          <div className="karno-home-inset mt-4 rounded-lg bg-[#f6f8fc] p-4">
             <div className="text-[10px] text-slate-500">خالص جریان نقدی</div>
             <div className="mt-2 text-lg font-black">+۵۲,۲۰۰,۰۰۰ تومان</div>
             <span className="mt-2 inline-block rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] text-emerald-700">مثبت</span>
@@ -117,8 +117,8 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
           <button className="mt-5 text-[11px] font-semibold text-[#3977c4]">رفتن به گردش حساب ←</button>
         </section>
 
-        <section className="grid gap-4 sm:grid-cols-2">
-          <article className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
+        <section className="karno-home-bottom grid gap-4 sm:grid-cols-2">
+          <article className="karno-home-card rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
             <h2 className="text-sm font-black">یادآوری‌های انبار</h2>
             <p className="mt-1 text-[10px] text-slate-400">موارد نیازمند بررسی</p>
             <div className="mt-5 space-y-4">
@@ -138,15 +138,15 @@ const gregorian = new Intl.DateTimeFormat("fa-IR-u-ca-gregory", {
             <h2 className="text-sm font-black">وضعیت تولید و نصب</h2>
             <p className="mt-1 text-[10px] text-slate-400">کارهای در جریان</p>
             <div className="mt-5 grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-amber-50 p-3 text-center">
+              <div className="karno-home-status karno-home-status-amber rounded-xl bg-amber-50 p-3 text-center">
                 <strong className="block text-xl text-amber-700">۵</strong>
                 <span className="mt-1 block text-[10px] text-amber-700">در حال تولید</span>
               </div>
-              <div className="rounded-xl bg-blue-50 p-3 text-center">
+              <div className="karno-home-status karno-home-status-blue rounded-xl bg-blue-50 p-3 text-center">
                 <strong className="block text-xl text-blue-700">۳</strong>
                 <span className="mt-1 block text-[10px] text-blue-700">آماده نصب</span>
               </div>
-              <div className="rounded-xl bg-emerald-50 p-3 text-center">
+              <div className="karno-home-status karno-home-status-green rounded-xl bg-emerald-50 p-3 text-center">
                 <strong className="block text-xl text-emerald-700">۸</strong>
                 <span className="mt-1 block text-[10px] text-emerald-700">تکمیل‌شده</span>
               </div>
