@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 
 const sections = [
@@ -55,15 +56,15 @@ export default function MainNavigation() {
         </nav>
       </aside>
 
-      {open && (
-        <div dir="rtl" className="fixed inset-0 z-[100] lg:hidden">
+      {open && typeof document !== "undefined" && createPortal(
+        <div dir="rtl" className="fixed inset-0 z-[9998] lg:hidden">
           <button
             type="button"
             aria-label="بستن منو"
             onClick={() => setOpen(false)}
             className="absolute inset-0 bg-slate-950/40"
           />
-          <aside dir="rtl" className="absolute bottom-0 right-0 top-0 z-[101] w-[min(82vw,320px)] overflow-y-auto bg-white px-4 py-5 text-right text-slate-700 shadow-2xl">
+          <aside dir="rtl" className="absolute bottom-0 right-0 top-0 z-[9999] w-[min(82vw,320px)] overflow-y-auto border-l border-slate-200 bg-white px-4 py-5 text-right text-slate-700 shadow-2xl">
             <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <div className="text-base font-black text-[#142b45]">منوی کارنو</div>
@@ -85,7 +86,8 @@ export default function MainNavigation() {
               ))}
             </nav>
           </aside>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
