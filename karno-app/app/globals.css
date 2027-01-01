@@ -384,3 +384,50 @@ html[data-karno-theme="cream"] main:not([data-login-screen]) button:hover,
 html[data-karno-theme="cream"] main:not([data-login-screen]) [role="button"]:hover { filter: brightness(.96); }
 html[data-karno-theme="turquoise"] main:not([data-login-screen]) button:hover,
 html[data-karno-theme="turquoise"] main:not([data-login-screen]) [role="button"]:hover { filter: brightness(.96); }
+
+
+/* Home page heading/banner: coordinated with all four workspace themes. */
+html[data-karno-theme="light"] .karno-home-heading {
+  background: #ffffff !important;
+  border-color: #dce4ee !important;
+  color: #26364b !important;
+}
+html[data-karno-theme="dark"] .karno-home-heading {
+  background: #1d2d41 !important;
+  border-color: #465a72 !important;
+  color: #edf3fb !important;
+}
+html[data-karno-theme="dark"] .karno-home-heading h1 { color: #f1f5fb !important; }
+html[data-karno-theme="dark"] .karno-home-heading p,
+html[data-karno-theme="dark"] .karno-home-heading div { color: #c2cede !important; }
+html[data-karno-theme="dark"] .karno-home-heading button {
+  background: #2878d0 !important;
+  color: #ffffff !important;
+  border: 1px solid #5597e2 !important;
+}
+html[data-karno-theme="cream"] .karno-home-heading {
+  background: #fffaf0 !important;
+  border-color: #d3c3a8 !important;
+  color: #514332 !important;
+}
+html[data-karno-theme="cream"] .karno-home-heading h1 { color: #403526 !important; }
+html[data-karno-theme="cream"] .karno-home-heading p,
+html[data-karno-theme="cream"] .karno-home-heading div { color: #74634e !important; }
+html[data-karno-theme="cream"] .karno-home-heading button {
+  background: #2867a5 !important;
+  color: #ffffff !important;
+  border: 1px solid #245b91 !important;
+}
+html[data-karno-theme="turquoise"] .karno-home-heading {
+  background: #f3fffd !important;
+  border-color: #a8d4cd !important;
+  color: #174b4b !important;
+}
+html[data-karno-theme="turquoise"] .karno-home-heading h1 { color: #123f3f !important; }
+html[data-karno-theme="turquoise"] .karno-home-heading p,
+html[data-karno-theme="turquoise"] .karno-home-heading div { color: #456b6b !important; }
+html[data-karno-theme="turquoise"] .karno-home-heading button {
+  background: #176b70 !important;
+  color: #ffffff !important;
+  border: 1px solid #145b60 !important;
+}
