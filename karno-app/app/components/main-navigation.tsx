@@ -29,7 +29,7 @@ export default function MainNavigation() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="باز کردن منوی اصلی"
-        className="relative z-[60] flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-lg text-white transition-colors hover:bg-white/20 lg:hidden"
+        className="karno-menu-trigger relative z-[60] flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-200/35 bg-white/[0.07] text-xl text-white transition-all duration-300 hover:bg-cyan-400/15 lg:hidden"
       >
         ☰
       </button>
