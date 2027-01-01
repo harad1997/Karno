@@ -355,9 +355,10 @@ export default function FinancePage() {
           return rows.length === 0 ? <p className="py-10 text-center text-xs text-slate-400">تراکنشی برای نمایش وجود ندارد.</p> : <div className="mt-3 divide-y divide-slate-100">{rows.map(([id, personPayments]) => {
             const person = contactMap.get(id);
             const personOrders = orders.filter(o => o.contact_id === id && o.order_type === (person?.is_customer ? "sale" : "purchase"));
+            const allPersonPayments = payments.filter(p => p.contact_id === id);
             const orderTotal = personOrders.reduce((sum,o) => sum + Number(o.total), 0);
-            const received = personPayments.filter(p => p.direction === "received").reduce((sum,p) => sum + Number(p.amount), 0);
-            const paid = personPayments.filter(p => p.direction === "paid").reduce((sum,p) => sum + Number(p.amount), 0);
+            const received = allPersonPayments.filter(p => p.direction === "received").reduce((sum,p) => sum + Number(p.amount), 0);
+            const paid = allPersonPayments.filter(p => p.direction === "paid").reduce((sum,p) => sum + Number(p.amount), 0);
             const balance = orderTotal - (person?.is_customer ? received : paid);
             return <button key={id} type="button" onClick={() => { window.location.href = "/finance/statement/" + id; }} className="flex w-full flex-wrap items-center justify-between gap-3 py-4 text-right hover:bg-slate-50">
               <span className="min-w-0"><b className="block text-sm text-[#173452]">{person?.name ?? "شخص حذف‌شده"}</b><span className="mt-1 block text-[10px] text-slate-400">{personOrders.length.toLocaleString("fa-IR")} سفارش · {personPayments.length.toLocaleString("fa-IR")} تراکنش مالی</span></span>
