@@ -14,6 +14,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [configured, setConfigured] = useState(true);
   const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceIdState] = useState("");
+  const [editingWorkspaceName, setEditingWorkspaceName] = useState(false);
+  const [workspaceNameDraft, setWorkspaceNameDraft] = useState("");
+  const [savingWorkspaceName, setSavingWorkspaceName] = useState(false);
+  const [workspaceNameError, setWorkspaceNameError] = useState("");
   const isPublicPath = pathname === "/login" || pathname === "/forgot-password" || pathname === "/update-password";
 
   useEffect(() => {
@@ -71,6 +75,30 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     void loadWorkspaces();
     return () => { alive = false; };
   }, [isPublicPath, pathname]);
+
+  async function saveWorkspaceName() {
+    const nextName = workspaceNameDraft.trim();
+    if (!activeWorkspaceId || !nextName) {
+      setWorkspaceNameError("نام کارگاه را وارد کن.");
+      return;
+    }
+    setSavingWorkspaceName(true);
+    setWorkspaceNameError("");
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setWorkspaceNameError("اتصال به پایگاه داده برقرار نیست.");
+      setSavingWorkspaceName(false);
+      return;
+    }
+    const { error } = await supabase.from("workspaces").update({ name: nextName }).eq("id", activeWorkspaceId);
+    setSavingWorkspaceName(false);
+    if (error) {
+      setWorkspaceNameError("تغییر نام انجام نشد. ممکن است دسترسی ویرایش این کارگاه را نداشته باشی.");
+      return;
+    }
+    setWorkspaces((current) => current.map((workspace) => workspace.id === activeWorkspaceId ? { ...workspace, name: nextName } : workspace));
+    setEditingWorkspaceName(false);
+  }
 
   function switchWorkspace(workspaceId: string) {
     if (!workspaces.some((workspace) => workspace.id === workspaceId)) return;
@@ -131,10 +159,24 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 text-blue-700">م</span><span className="text-slate-300">♧</span>
             <div className="flex flex-col gap-1"><span className="font-semibold text-slate-600">{weekday}، {persianDate}</span><span className="text-[10px] text-slate-400">{gregorian}</span></div><span className="text-slate-300">▦</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-slate-500"><span>کارگاه من</span><span className="text-slate-300">|</span>{workspaces.length > 1 ? <select aria-label="انتخاب کارگاه فعال" value={activeWorkspaceId} onChange={(event) => switchWorkspace(event.target.value)} className="max-w-[180px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[#26364b] outline-none focus:border-blue-400">{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select> : <span className="font-semibold text-[#26364b]">{workspaces[0]?.name ?? "در حال دریافت..."}</span>}<a href="/setup-workspace?new=1" className="mr-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100">+ کارگاه جدید</a></div>
+          <div className="flex flex-wrap items-center gap-2 text-slate-500"><span>کارگاه من</span><span className="text-slate-300">|</span>{workspaces.length > 1 ? <select aria-label="انتخاب کارگاه فعال" value={activeWorkspaceId} onChange={(event) => switchWorkspace(event.target.value)} className="max-w-[180px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[#26364b] outline-none focus:border-blue-400">{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select> : <span className="font-semibold text-[#26364b]">{workspaces[0]?.name ?? "در حال دریافت..."}</span>}<button type="button" onClick={() => { const active = workspaces.find((workspace) => workspace.id === activeWorkspaceId); setWorkspaceNameDraft(active?.name ?? ""); setWorkspaceNameError(""); setEditingWorkspaceName(true); }} disabled={!activeWorkspaceId} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">ویرایش نام</button><a href="/setup-workspace?new=1" className="mr-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100">+ کارگاه جدید</a></div>
         </div>
       </div>
       <main dir="rtl" className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:mr-60">{children}</main>
+      {editingWorkspaceName && (
+        <div dir="rtl" className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingWorkspaceName) setEditingWorkspaceName(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="edit-workspace-title" className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl">
+            <h2 id="edit-workspace-title" className="text-base font-extrabold">ویرایش نام کارگاه</h2>
+            <p className="mt-1 text-xs leading-6 text-slate-500">فقط نام کارگاه فعال تغییر می‌کند؛ اطلاعات، سفارش‌ها و حساب‌های آن دست‌نخورده می‌مانند.</p>
+            <input autoFocus value={workspaceNameDraft} onChange={(event) => setWorkspaceNameDraft(event.target.value)} maxLength={100} placeholder="نام کارگاه" className="mt-4 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-800 outline-none focus:border-blue-500" />
+            {workspaceNameError && <p role="alert" className="mt-2 text-xs text-red-600">{workspaceNameError}</p>}
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => void saveWorkspaceName()} disabled={savingWorkspaceName || !workspaceNameDraft.trim()} className="flex-1 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{savingWorkspaceName ? "در حال ذخیره..." : "ذخیره تغییرات"}</button>
+              <button type="button" onClick={() => setEditingWorkspaceName(false)} disabled={savingWorkspaceName} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600">انصراف</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
