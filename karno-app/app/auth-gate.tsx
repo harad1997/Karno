@@ -78,14 +78,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="1.8"
+                strokeWidth="1.7"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="h-5 w-5"
+                className="block h-5 w-5 shrink-0"
                 aria-hidden="true"
               >
-                <path d="M12 8.25a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5Z" />
-                <path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V4a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2.9Z" />
+                <path d="M9.6 3.2h4.8l.45 2.15a7 7 0 0 1 1.55.9l2.1-.65 2.4 4.15-1.65 1.5a7 7 0 0 1 0 1.8l1.65 1.5-2.4 4.15-2.1-.65a7 7 0 0 1-1.55.9l-.45 2.15H9.6l-.45-2.15a7 7 0 0 1-1.55-.9l-2.1.65-2.4-4.15 1.65-1.5a7 7 0 0 1 0-1.8L3.1 9.75 5.5 5.6l2.1.65a7 7 0 0 1 1.55-.9L9.6 3.2Z" />
+                <circle cx="12" cy="12" r="3.1" />
               </svg>
             </a>
             <MainNavigation />
