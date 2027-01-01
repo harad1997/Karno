@@ -14,6 +14,17 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [loginTheme, setLoginTheme] = useState<"light" | "dark">("light");
+
+  useEffect(() => {
+    const saved = localStorage.getItem("karno-login-theme");
+    if (saved === "dark" || saved === "light") setLoginTheme(saved);
+  }, []);
+
+  function changeLoginTheme(next: "light" | "dark") {
+    setLoginTheme(next);
+    localStorage.setItem("karno-login-theme", next);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,7 +66,11 @@ export default function LoginPage() {
   }
 
   return (
-    <main dir="rtl" className="flex min-h-screen items-center justify-center bg-[#f3f5f9] px-4 py-8 text-[#26364b]">
+    <main dir="rtl" data-login-screen data-login-theme={loginTheme} className="relative flex min-h-screen items-center justify-center bg-[#f3f5f9] px-4 py-8 text-[#26364b]">
+      <div className="absolute left-4 top-4 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/90 p-1 shadow-sm">
+        <button type="button" onClick={() => changeLoginTheme("light")} aria-label="تم روشن صفحه ورود" className={"rounded-lg px-3 py-2 text-xs " + (loginTheme === "light" ? "bg-blue-100 font-bold text-blue-800" : "text-slate-500")}>☀ روشن</button>
+        <button type="button" onClick={() => changeLoginTheme("dark")} aria-label="تم تیره صفحه ورود" className={"rounded-lg px-3 py-2 text-xs " + (loginTheme === "dark" ? "bg-slate-700 font-bold text-white" : "text-slate-500")}>☾ تیره</button>
+      </div>
       <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-7 text-center">
           <div className="text-2xl font-black text-[#173452]">کارنو</div>
