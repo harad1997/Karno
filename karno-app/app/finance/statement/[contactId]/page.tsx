@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { getActiveWorkspaceMembership } from "@/lib/workspace-context";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -67,7 +68,7 @@ export default function ContactStatementPage() {
     if (!supabase) { setError("اتصال پایگاه داده تنظیم نشده است."); setLoading(false); return; }
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) { setError("برای مشاهده صورتحساب ابتدا وارد حساب کاربری شو."); setLoading(false); return; }
-    const { data: memberships, error: memberError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", userData.user.id).limit(1);
+    const { data: memberships, error: memberError } = await getActiveWorkspaceMembership(supabase, userData.user.id);
     const currentWorkspace = memberships?.[0]?.workspace_id;
     if (memberError || !currentWorkspace) { setError("اطلاعات کارگاه دریافت نشد."); setLoading(false); return; }
     setWorkspaceId(currentWorkspace);
