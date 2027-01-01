@@ -156,7 +156,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <div className="mx-auto flex min-h-[76px] max-w-[1500px] items-center gap-3 px-3 py-3 sm:gap-4 sm:px-7">
           <MainNavigation />
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-            <img src="/karno-logo.svg" alt="لوگوی کارنو" className="karno-brand-mark h-14 w-14 shrink-0 object-contain sm:h-[68px] sm:w-[68px]" />
+            <img src="/karno-mark.webp" alt="لوگوی کارنو" className="karno-brand-mark h-14 w-14 shrink-0 object-contain sm:h-[68px] sm:w-[68px]" />
             <div className="min-w-0"><div className="text-xl font-black tracking-tight">کارنو</div><div className="mt-1 whitespace-nowrap text-[10px] text-slate-300 sm:text-xs">مدیریت هوشمند کسب‌وکار</div></div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
