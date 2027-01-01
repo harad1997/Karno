@@ -131,10 +131,12 @@ Deno.serve(async (req) => {
   const installmentPaid = new Map<string, number>();
   for (const payment of (installmentPayments || [])) {
     if (!payment.installment_id) continue;
-    installmentPaid.set(payment.installment_id, (installmentPaid.get(payment.installment_id) || 0) + Number(payment.amount || 0));
+    const key = `${payment.installment_id}:${payment.direction}`;
+    installmentPaid.set(key, (installmentPaid.get(key) || 0) + Number(payment.amount || 0));
   }
   for (const installment of dueInstallments) {
-    const remaining = Math.max(0, Number(installment.amount) - (installmentPaid.get(installment.id) || 0));
+    const paidKey = `${installment.id}:${installment.direction}`;
+    const remaining = Math.max(0, Number(installment.amount) - (installmentPaid.get(paidKey) || 0));
     if (remaining <= 0) continue;
     const due = installment.due_date;
     const reminderType = due === tomorrow ? "tomorrow" : due === today ? "today" : "overdue";
