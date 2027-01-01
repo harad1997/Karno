@@ -156,8 +156,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       <div dir="rtl" className="karno-subheader border-b border-slate-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs sm:px-7">
           <div className="flex items-center gap-3 text-slate-500">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 text-blue-700">م</span><span className="text-slate-300">♧</span>
-            <div className="flex flex-col gap-1"><span className="font-semibold text-slate-600">{weekday}، {persianDate}</span><span className="text-[10px] text-slate-400">{gregorian}</span></div><span className="text-slate-300">▦</span>
+            <div className="flex flex-col gap-1">
+              <span className="font-semibold text-slate-600">{weekday}، {persianDate}</span>
+              <span className="text-[10px] text-slate-400">{gregorian}</span>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-slate-500"><span>کارگاه من</span><span className="text-slate-300">|</span>{workspaces.length > 1 ? <select aria-label="انتخاب کارگاه فعال" value={activeWorkspaceId} onChange={(event) => switchWorkspace(event.target.value)} className="max-w-[180px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-[#26364b] outline-none focus:border-blue-400">{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select> : <span className="font-semibold text-[#26364b]">{workspaces[0]?.name ?? "در حال دریافت..."}</span>}<button type="button" onClick={() => { const active = workspaces.find((workspace) => workspace.id === activeWorkspaceId); setWorkspaceNameDraft(active?.name ?? ""); setWorkspaceNameError(""); setEditingWorkspaceName(true); }} disabled={!activeWorkspaceId} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">ویرایش نام</button><a href="/setup-workspace?new=1" className="mr-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100">+ کارگاه جدید</a></div>
         </div>
