@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getActiveWorkspaceMembership } from "@/lib/workspace-context";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -145,7 +146,7 @@ export default function InventoryPage() {
     if (!supabase) { setError("اتصال پایگاه داده تنظیم نشده است."); setLoading(false); return; }
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) { setError("برای مشاهده انبار ابتدا وارد حساب کاربری شو."); setLoading(false); return; }
-    const { data: memberships, error: membershipError } = await supabase.from("workspace_members").select("workspace_id").eq("user_id", userData.user.id).limit(1);
+    const { data: memberships, error: membershipError } = await getActiveWorkspaceMembership(supabase, userData.user.id);
     if (membershipError) { setError("دریافت اطلاعات کارگاه انجام نشد: " + membershipError.message); setLoading(false); return; }
     const currentWorkspaceId = memberships?.[0]?.workspace_id;
     if (!currentWorkspaceId) { setError("برای این حساب هنوز کارگاهی ثبت نشده است."); setLoading(false); return; }
